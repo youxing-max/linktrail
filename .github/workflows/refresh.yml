@@ -1,0 +1,52 @@
+name: Refresh LinkTrail preview entry
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force a new signed entry"
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "scripts/refresh.mjs"
+      - ".github/workflows/refresh.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-linktrail-entry
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout gateway
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Refresh signed Makers entry when needed
+        env:
+          MAKERS_TOKEN: ${{ secrets.MAKERS_TOKEN }}
+          FORCE_REFRESH: ${{ inputs.force || 'false' }}
+        run: node scripts/refresh.mjs
+      - name: Commit refreshed entry
+        run: |
+          if git diff --quiet -- index.html latest.json; then
+            echo "No refresh needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html latest.json
+          git commit -m "chore: refresh EdgeOne preview entry"
+          git push
