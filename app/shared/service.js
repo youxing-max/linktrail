@@ -21,6 +21,7 @@ import {
   validateTargetUrl
 } from "./validation.js";
 import { randomBytes } from "./random.js";
+import { hashManageToken, isManageTokenValid } from "./manage.js";
 
 
 export function cstDateKey(ms) {
@@ -169,6 +170,7 @@ export class LinkTrailService {
     }
 
     const ttl = isDemo ? PUBLIC_EXPIRY_OPTIONS[expiry] : null;
+    const manageToken = randomBytes(18);
     const link = {
       version: 1,
       code,
@@ -178,7 +180,8 @@ export class LinkTrailService {
       expiresAt: ttl === null ? null : new Date(nowMs + ttl).toISOString(),
       expiry,
       active: true,
-      isDemo
+      isDemo,
+      manageTokenHash: hashManageToken(manageToken)
     };
 
     try {
@@ -192,7 +195,19 @@ export class LinkTrailService {
       }
       throw error;
     }
-    return link;
+    // Return the raw credential to the creator exactly once. Only its SHA-256 hash is stored.
+    return { ...link, manageToken };
+  }
+
+  async _requireOwnedLink(rawCode, manageToken) {
+    const code = validateCode(rawCode);
+    if (!code) throw new AppError("INVALID_CODE", "请提供要管理的短链后缀。", 400);
+    const existing = await this._getLink(code);
+    if (!existing) throw new AppError("LINK_NOT_FOUND", "这条短链不存在，可能已经被删除。", 404);
+    if (!isManageTokenValid(existing.manageTokenHash, manageToken)) {
+      throw new AppError("MANAGE_FORBIDDEN", "管理凭据无效；只能管理创建时拿到凭据的公开短链。", 403);
+    }
+    return { code, existing };
   }
 
   async updateLink(rawCode, patch = {}) {
@@ -209,6 +224,58 @@ export class LinkTrailService {
     next.updatedAt = new Date(this.now()).toISOString();
     await this.store.setJSON(this._linkKey(code), next, { onlyIfNew: false, cacheControl: "no-store" });
     return next;
+  }
+
+  async updateOwnedLink(rawCode, manageToken, patch = {}) {
+    const { code, existing } = await this._requireOwnedLink(rawCode, manageToken);
+    const next = { ...existing };
+    let changed = false;
+    if (patch.targetUrl !== undefined) {
+      next.targetUrl = validateTargetUrl(patch.targetUrl);
+      changed = true;
+    }
+    if (patch.title !== undefined) {
+      next.title = normalizeTitle(patch.title, existing.title || code);
+      changed = true;
+    }
+    if (patch.active !== undefined) {
+      next.active = Boolean(patch.active);
+      changed = true;
+    }
+    if (patch.expiry !== undefined) {
+      const expiry = validatePublicExpiry(patch.expiry);
+      const ttl = PUBLIC_EXPIRY_OPTIONS[expiry];
+      next.expiry = expiry;
+      next.expiresAt = ttl === null ? null : new Date(this.now() + ttl).toISOString();
+      changed = true;
+    }
+    if (!changed) throw new AppError("NO_CHANGES", "请至少修改目标链接、标题、有效期或启用状态中的一项。", 400);
+    next.updatedAt = new Date(this.now()).toISOString();
+    await this.store.setJSON(this._linkKey(code), next, { onlyIfNew: false, cacheControl: "no-store" });
+    return next;
+  }
+
+  async deleteLinkByCode(rawCode) {
+    const code = validateCode(rawCode);
+    if (!code) throw new AppError("INVALID_CODE", "请提供要删除的短链后缀。", 400);
+    const existing = await this._getLink(code);
+    if (!existing) throw new AppError("LINK_NOT_FOUND", "这条短链不存在，可能已经被删除。", 404);
+    await this.store.delete(this._linkKey(code));
+    let deletedClicks = 0;
+    try {
+      const listed = await this.store.list({ prefix: `${CLICK_PREFIX}${code}/`, consistency: "strong" });
+      const keys = (listed?.blobs || []).map((blob) => blob.key).filter((key) => key.endsWith(".json"));
+      const results = await Promise.allSettled(keys.map((key) => this.store.delete(key)));
+      deletedClicks = results.filter((entry) => entry.status === "fulfilled").length;
+    } catch {
+      // The link itself is already gone; orphaned click objects are ignored by the ledger and can be swept later.
+    }
+    return { code, deleted: true, deletedClicks };
+  }
+
+  async deleteOwnedLink(rawCode, manageToken) {
+    const { code } = await this._requireOwnedLink(rawCode, manageToken);
+    return this.deleteLinkByCode(code);
   }
 
   async recordClick({ code: rawCode, source, country, device }) {

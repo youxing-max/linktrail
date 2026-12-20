@@ -225,7 +225,7 @@ test("CST day bucketing and health", async () => {
   await store.setJSON(HEALTH_KEY, { updatedAt: "2026-12-20T00:00:00+08:00" });
   const health = await service.health();
   assert.equal(health.ok, true);
-  assert.equal(health.version, "1.1.0");
+  assert.equal(health.version, "1.2.0");
   assert.equal(health.markerAt, "2026-12-20T00:00:00+08:00");
   assert.equal(health.storage, "edgeone-blob");
 });
@@ -247,4 +247,68 @@ test("owner can update a persistent link and deactivate it", async () => {
   await assert.rejects(() => service.updateLink("home", { targetUrl: "https://127.0.0.1/private" }), /不能指向本机、内网或保留地址/);
   await service.updateLink("home", { active: true });
   assert.equal((await service.resolve("home")).title, "新标题");
+});
+
+
+test("creation returns a one-time management token and only stores its hash", async () => {
+  const store = new MemoryStore();
+  const now = Date.parse("2026-12-21T01:20:00+08:00");
+  const service = new LinkTrailService(store, { now: () => now, randomHex: sequenceRandomHex() });
+  const created = await service.createLink({ targetUrl: "https://example.org/mine", code: "mine", isDemo: true });
+  assert.match(created.manageToken, /^[0-9a-f]{36}$/);
+  const raw = store.map.get("links/mine.json");
+  assert.ok(!raw.includes(created.manageToken));
+  const saved = JSON.parse(raw);
+  assert.match(saved.manageTokenHash, /^[0-9a-f]{64}$/);
+  const overview = await service.getOverview();
+  assert.ok(!JSON.stringify(overview).includes(created.manageToken));
+  assert.ok(!JSON.stringify(overview).includes("manageTokenHash"));
+  const snapshot = await service.getSnapshot();
+  assert.ok(!JSON.stringify(snapshot).includes(created.manageToken));
+});
+
+test("owner can update, pause, extend and delete a link with its management token", async () => {
+  const store = new MemoryStore();
+  let now = Date.parse("2026-12-21T01:20:00+08:00");
+  const service = new LinkTrailService(store, { now: () => now, randomHex: sequenceRandomHex() });
+  const created = await service.createLink({ targetUrl: "https://example.org/start", title: "旧标题", code: "mine", expiry: "1d", isDemo: true });
+  const token = created.manageToken;
+  assert.equal((await service.updateOwnedLink("mine", token, { title: "新标题", targetUrl: "https://example.org/new", expiry: "never", active: false })).title, "新标题");
+  let snapshot = await service.getSnapshot();
+  assert.equal(snapshot.links.mine, undefined);
+  await assert.rejects(() => service.updateOwnedLink("mine", "wrong-token", { title: "x" }), /管理凭据无效/);
+  await assert.rejects(() => service.updateOwnedLink("mine", "", { title: "x" }), /管理凭据无效/);
+  await assert.rejects(() => service.updateOwnedLink("mine", token, {}), /至少修改/);
+  const enabled = await service.updateOwnedLink("mine", token, { active: true });
+  assert.equal(enabled.active, true);
+  assert.equal(enabled.expiresAt, null);
+  assert.equal(enabled.targetUrl, "https://example.org/new");
+  snapshot = await service.getSnapshot();
+  assert.equal(snapshot.links.mine.u, "https://example.org/new");
+  now += 66000;
+  await service.recordClick({ code: "mine", source: "direct", country: "CN", device: "desktop" });
+  await service.recordClick({ code: "mine", source: "https://github.com/a/b", country: "US", device: "mobile" });
+  const deleted = await service.deleteOwnedLink("mine", token);
+  assert.equal(deleted.code, "mine");
+  assert.equal(deleted.deleted, true);
+  assert.equal(deleted.deletedClicks, 2);
+  assert.equal(await service.resolve("mine"), null);
+  assert.equal(await store.get("links/mine.json"), null);
+  assert.equal((await store.list({ prefix: "clicks/mine/", consistency: "strong" })).blobs.length, 0);
+  await assert.rejects(() => service.deleteOwnedLink("mine", token), /不存在/);
+  await assert.rejects(() => service.deleteLinkByCode("ab"), /3–24|后缀/);
+});
+
+test("legacy links can still be removed by the administrator", async () => {
+  const store = new MemoryStore();
+  const now = Date.parse("2026-12-21T01:20:00+08:00");
+  const service = new LinkTrailService(store, { now: () => now, randomHex: sequenceRandomHex() });
+  const created = await service.createLink({ targetUrl: "https://example.org/legacy", code: "legacy", isDemo: false });
+  assert.equal(created.isDemo, false);
+  assert.equal(created.expiresAt, null);
+  await service.recordClick({ code: "legacy", source: "direct", country: "CN", device: "desktop" });
+  const result = await service.deleteLinkByCode("legacy");
+  assert.equal(result.deleted, true);
+  assert.equal(result.deletedClicks, 1);
+  assert.equal(await service.resolve("legacy"), null);
 });

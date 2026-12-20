@@ -137,7 +137,7 @@
               <button class="btn btn-primary btn-wide" id="create-submit" type="submit">
                 <span class="btn-label">生成我的短链</span><span class="btn-arrow" aria-hidden="true">→</span>
               </button>
-              <p class="form-note"><span aria-hidden="true">§</span> 任何公开的 https 网站都可以，不限大赛或白名单；本机、内网、非标准端口与危险协议会被拒绝。公开短链最多同时生效 200 条，到期或过期后自动释放。</p>
+              <p class="form-note"><span aria-hidden="true">§</span> 任何公开的 https 网站都可以，你的官网、作品集、文档、仓库或活动页都行；本机、内网、非标准端口与危险协议会被拒绝。公开短链最多同时生效 200 条，到期或过期后自动释放。</p>
             </form>
 
             <div class="paper-card result-card" id="result-card" aria-live="polite">
@@ -163,9 +163,20 @@
                   <a class="btn btn-primary" id="result-open" href="#" target="_blank" rel="noopener">打开并记一笔 <span aria-hidden="true">↗</span></a>
                   <button class="btn btn-outline" id="result-again" type="button">再生成一条</button>
                 </div>
-                <p class="micro-note">提示：点击短链后回到本页，账本约 30 秒内自动刷新；也可以点「刷新账本」立即查看。</p>
+                <p class="micro-note">复制的公开短链会经过固定入口，别人不必登录也能打开；点击后回到本页，账本约 30 秒内自动刷新，也可以点「刷新账本」立即查看。</p>
               </div>
             </div>
+          </div>
+
+          <div id="mine-panel" class="mine-panel" hidden aria-labelledby="mine-title">
+            <div class="mine-head">
+              <div>
+                <p class="eyebrow small"><span class="mine-live"></span>本机管理 / MY LINKS</p>
+                <h3 id="mine-title">你在这个浏览器创建的短链</h3>
+              </div>
+              <p class="mine-note">管理凭据只保存在这台设备的浏览器里。你可以随时改目标、换标题、调整有效期、暂停或删除；换设备或清除浏览器数据后，这里的管理入口会消失，但短链本身仍然有效。</p>
+            </div>
+            <div id="owned-list" class="owned-grid"></div>
           </div>
         </section>
 
@@ -349,6 +360,33 @@
         </div>
       </footer>
     </div>
+    <dialog id="edit-dialog" class="trail-dialog" aria-labelledby="edit-dialog-title">
+      <form id="edit-form" novalidate>
+        <header class="dialog-head">
+          <div><p class="eyebrow small">EDIT LINK</p><h3 id="edit-dialog-title">管理短链 <code id="edit-code-label"></code></h3></div>
+          <button type="button" class="dialog-close" id="edit-close" aria-label="关闭编辑窗口">×</button>
+        </header>
+        <input type="hidden" id="edit-code" />
+        <div class="field"><label for="edit-target">目标链接 <span>必填 · 仅 https</span></label><input id="edit-target" name="editTarget" type="url" inputmode="url" autocomplete="off" spellcheck="false" required /></div>
+        <div class="field"><label for="edit-title">标题 <span>最多 48 字</span></label><input id="edit-title" name="editTitle" type="text" maxlength="48" autocomplete="off" /></div>
+        <div class="field"><label for="edit-expiry">有效期 <span>需要时重新计算</span></label><select id="edit-expiry" name="editExpiry">
+          <option value="keep">保持当前到期时间</option>
+          <option value="1d">从保存时起 1 天</option><option value="7d">从保存时起 7 天</option><option value="30d">从保存时起 30 天</option><option value="90d">从保存时起 90 天</option><option value="never">改为永久有效</option>
+        </select></div>
+        <p class="form-message" id="edit-message" role="status" aria-live="polite"></p>
+        <div class="dialog-actions"><button type="button" class="btn btn-outline" id="edit-cancel">取消</button><button type="submit" class="btn btn-primary" id="edit-save">保存修改</button></div>
+      </form>
+    </dialog>
+    <dialog id="qr-dialog" class="trail-dialog qr-dialog" aria-labelledby="qr-dialog-title">
+      <header class="dialog-head">
+        <div><p class="eyebrow small">SHARE BY QR</p><h3 id="qr-dialog-title">扫码打开短链</h3></div>
+        <button type="button" class="dialog-close" id="qr-close" aria-label="关闭二维码窗口">×</button>
+      </header>
+      <div class="qr-holder" id="qr-holder" aria-live="polite"></div>
+      <code class="qr-url" id="qr-url"></code>
+      <p class="qr-hint">二维码指向固定入口，不会随预览签名过期而失效；它仍然指向 EdgeOne Makers 上的同一条短链，点击照常入账。</p>
+      <div class="dialog-actions"><button type="button" class="btn btn-outline" id="qr-download">下载 SVG</button><button type="button" class="btn btn-primary" id="qr-copy">复制短链</button></div>
+    </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

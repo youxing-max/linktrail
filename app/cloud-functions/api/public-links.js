@@ -11,6 +11,7 @@ function publicLink(link) {
     expiresAt: link.expiresAt,
     expiry: link.expiry || null,
     isDemo: link.isDemo,
+    manageToken: link.manageToken || undefined,
     shortPath: `/go/${link.code}`
   };
 }

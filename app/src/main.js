@@ -1,6 +1,10 @@
 import "./styles.css";
+import qrcode from "qrcode-generator";
 
 const ORIGIN = window.location.origin;
+const SHARE_BASE = (window.__LINKTRAIL_SHARE_BASE__ || "https://youxing-max.github.io/linktrail/").replace(/\/?$/, "/");
+const OWNED_STORAGE_KEY = "linktrail.owned.v1";
+const shareUrlFor = (code) => `${SHARE_BASE}?go=${encodeURIComponent(code)}`;
 const numberFormatter = new Intl.NumberFormat("zh-CN");
 const COPY_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9" height="10"/><path d="M13 7V3H4v10h3"/></svg>';
 const OPEN_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v12h12v-4"/><path d="M11 3h6v6"/><path d="M17 3l-8 8"/></svg>';
@@ -32,8 +36,10 @@ const el = (tag, props = {}, children = []) => {
   return node;
 };
 
-const state = { overview: null, creating: false, refreshing: false, highlightCode: null };
+const state = { overview: null, creating: false, refreshing: false, highlightCode: null, owned: loadOwnedLinks() };
 let toastTimer = null;
+let editingCode = null;
+let qrCurrent = null;
 
 function showToast(message) {
   const toast = $("#toast");
@@ -159,8 +165,55 @@ function setCreating(loading) {
   button.querySelector(".btn-arrow").textContent = loading ? "↻" : "→";
 }
 
+function loadOwnedLinks() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(OWNED_STORAGE_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item) => item && typeof item.code === "string" && typeof item.manageToken === "string" && item.manageToken.length >= 16).slice(0, 80);
+  } catch {
+    return [];
+  }
+}
+
+function persistOwnedLinks() {
+  try {
+    window.localStorage.setItem(OWNED_STORAGE_KEY, JSON.stringify(state.owned));
+  } catch {
+    // Private browsing can disable storage; management then only lasts for this page session.
+  }
+}
+
+function rememberOwnedLink(link) {
+  if (!link || !link.manageToken) return;
+  const record = {
+    code: link.code,
+    manageToken: link.manageToken,
+    title: link.title,
+    targetUrl: link.targetUrl,
+    expiry: link.expiry || null,
+    active: link.active !== false,
+    createdAt: link.createdAt || new Date().toISOString()
+  };
+  state.owned = [record, ...state.owned.filter((item) => item.code !== record.code)].slice(0, 80);
+  persistOwnedLinks();
+}
+
+function updateOwnedRecord(code, patch) {
+  state.owned = state.owned.map((item) => item.code === code ? { ...item, ...patch } : item);
+  persistOwnedLinks();
+}
+
+function forgetOwnedRecord(code) {
+  state.owned = state.owned.filter((item) => item.code !== code);
+  persistOwnedLinks();
+}
+
+async function manageLinkRequest(method, code, token, body = {}) {
+  return api("/api/manage-link", { method, body: { code, ...body }, headers: { "X-Link-Manage-Token": token } });
+}
+
 function showResult(link) {
-  const shortUrl = `${ORIGIN}/go/${link.code}`;
+  const shortUrl = shareUrlFor(link.code);
   $("#result-empty").hidden = true;
   $("#result-content").hidden = false;
   $("#result-title").textContent = link.title;
@@ -172,7 +225,7 @@ function showResult(link) {
   const meta = $("#result-meta");
   const expiryText = link.expiresAt ? `有效至 ${formatDateTimeCST(link.expiresAt)}` : "永久有效";
   meta.replaceChildren(
-    el("span", { text: link.isDemo === false ? "管理员链接" : "公开短链" }),
+    el("span", { text: link.isDemo === false ? "管理员链接" : (link.manageToken ? "公开短链 · 可管理" : "公开短链") }),
     el("span", { text: expiryText }),
     el("span", { text: "302 · Edge Redirect" })
   );
@@ -271,7 +324,7 @@ function renderLinks(data) {
 
   shown.forEach((link, index) => {
     const shortPath = `/go/${link.code}`;
-    const shortUrl = `${ORIGIN}${shortPath}`;
+    const shortUrl = shareUrlFor(link.code);
     const max = Math.max(1, ...link.last7);
     const spark = el("div", { class: "link-spark", "aria-hidden": "true" }, link.last7.map((value) => {
       const bar = el("i");
@@ -295,7 +348,7 @@ function renderLinks(data) {
       copyButton.innerHTML = '<span aria-hidden="true">✓</span>';
       copyButton.style.background = "#087a58";
       copyButton.style.color = "#fff";
-      showToast(`已复制 ${shortPath}`);
+      showToast(`已复制 ${shortPath} 的公开短链`);
       window.setTimeout(() => {
         copyButton.innerHTML = original;
         copyButton.style.background = "";
@@ -352,6 +405,147 @@ function renderRecent(clicks) {
   });
 }
 
+function renderOwnedLinks() {
+  const panel = $("#mine-panel");
+  const list = $("#owned-list");
+  if (!panel || !list) return;
+  if (!state.owned.length) {
+    panel.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  panel.hidden = false;
+  list.replaceChildren();
+  const hasOverview = Boolean(state.overview);
+  state.owned.forEach((item) => {
+    const live = state.overview?.links?.find((link) => link.code === item.code) || null;
+    const missing = hasOverview && !live;
+    const expired = Boolean(live && !live.active && live.expiresAt && Date.parse(live.expiresAt) <= Date.now());
+    const active = Boolean(live?.active);
+    const statusText = !hasOverview ? "读取中" : missing ? "已不存在" : active ? "生效中" : expired ? "已过期" : "已停用";
+    const statusOff = !hasOverview ? true : missing ? true : !active;
+    const title = live?.title || item.title || item.code;
+    const targetUrl = live?.targetUrl || item.targetUrl || "";
+    const shortPath = `/go/${item.code}`;
+    const expiry = !hasOverview ? "读取中" : !live ? "—" : !live.isDemo ? "长期有效" : !live.expiresAt ? "永久有效" : `至 ${formatDateTimeCST(live.expiresAt)}`;
+    const buttons = [];
+    const makeButton = (label, className, handler) => {
+      const button = el("button", { type: "button", class: `owned-btn${className ? " " + className : ""}`, text: label });
+      button.addEventListener("click", () => handler(button));
+      buttons.push(button);
+    };
+    if (missing) {
+      makeButton("移除本机记录", "danger", async () => {
+        if (!window.confirm(`这条短链已经不在账本中，是否把它从本机列表中移除？`)) return;
+        forgetOwnedRecord(item.code);
+        renderOwnedLinks();
+      });
+    } else {
+      makeButton("复制短链", "primary", async () => {
+        const ok = await copyText(shareUrlFor(item.code));
+        showToast(ok ? `已复制 ${shortPath} 的公开短链` : "复制失败，请手动复制。");
+      });
+      makeButton("二维码", "", () => openQrDialog(item.code));
+      makeButton("编辑", "", () => openEditDialog(item.code));
+      if (expired) {
+        makeButton("续期", "", () => openEditDialog(item.code));
+      } else {
+        makeButton(active ? "暂停" : "启用", "", async (button) => {
+          button.disabled = true;
+          try {
+            await manageLinkRequest("PATCH", item.code, item.manageToken, { active: !active });
+            updateOwnedRecord(item.code, { active: !active });
+            showToast(!active ? "短链已启用。" : "短链已暂停，边缘快照最多 30 秒内生效。");
+            await refreshOverview({ quiet: true });
+            renderOwnedLinks();
+          } catch (error) {
+            button.disabled = false;
+            showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法操作这条短链。" : `操作失败：${error.message}`);
+          }
+        });
+      }
+      makeButton("删除", "danger", async (button) => {
+        if (!window.confirm(`确定删除 ${shortPath}？短链会立即失效，它的点击记录也会从账本移除，无法恢复。`)) return;
+        button.disabled = true;
+        try {
+          const result = await manageLinkRequest("DELETE", item.code, item.manageToken);
+          forgetOwnedRecord(item.code);
+          if (state.highlightCode === item.code) state.highlightCode = null;
+          showToast(`已删除 ${shortPath}${result.deletedClicks ? ` 和 ${result.deletedClicks} 条点击记录` : ""}。`);
+          await refreshOverview({ quiet: true });
+          renderOwnedLinks();
+        } catch (error) {
+          button.disabled = false;
+          showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法删除这条短链。" : `删除失败：${error.message}`);
+        }
+      });
+    }
+    const card = el("article", { class: `owned-card${statusOff && hasOverview ? " is-paused" : ""}` }, [
+      el("div", { class: "owned-top" }, [
+        el("div", {}, [el("p", { class: "owned-code", text: shortPath }), el("h3", { class: "owned-title", text: title })]),
+        el("span", { class: `owned-status${statusOff ? " is-off" : ""}`, text: statusText })
+      ]),
+      el("p", { class: "owned-target", text: targetUrl, title: targetUrl }),
+      el("div", { class: "owned-meta" }, [
+        el("span", { html: `累计点击 <b>${fmt(live?.clicks || 0)}</b>` }),
+        el("span", { text: `有效期 ${expiry}` })
+      ]),
+      el("div", { class: "owned-actions" }, buttons)
+    ]);
+    list.append(card);
+  });
+}
+
+function openEditDialog(code) {
+  const item = state.owned.find((entry) => entry.code === code);
+  if (!item) return;
+  const live = state.overview?.links?.find((link) => link.code === code) || null;
+  editingCode = code;
+  $("#edit-code").value = code;
+  $("#edit-code-label").textContent = `/go/${code}`;
+  $("#edit-target").value = live?.targetUrl || item.targetUrl || "";
+  $("#edit-title").value = live?.title || item.title || "";
+  $("#edit-expiry").value = "keep";
+  $("#edit-message").textContent = "";
+  const dialog = $("#edit-dialog");
+  if (dialog && typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog) {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeEditDialog() {
+  editingCode = null;
+  const dialog = $("#edit-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) dialog.close();
+  else dialog.removeAttribute("open");
+}
+
+function openQrDialog(code) {
+  const url = shareUrlFor(code);
+  const qr = qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  qrCurrent = { code, url, svg: qr.createSvgTag({ cellSize: 5, margin: 12, scalable: true, alt: { text: `打开短链 ${url}` }, title: { text: "链迹短链二维码" } }) };
+  $("#qr-holder").innerHTML = qrCurrent.svg;
+  $("#qr-url").textContent = url;
+  const dialog = $("#qr-dialog");
+  if (dialog && typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog) {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeQrDialog() {
+  const dialog = $("#qr-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) dialog.close();
+  else dialog.removeAttribute("open");
+}
+
 function renderOverview(data) {
   const { totals } = data;
   const ownerCount = data.links.filter((link) => link.active && !link.isDemo).length;
@@ -375,6 +569,7 @@ function renderOverview(data) {
   const updated = $("#updated-at");
   updated.textContent = `更新于 ${formatClockCST(data.generatedAt)} · 北京时间`;
   updated.title = `服务端生成时间：${data.generatedAt}`;
+  renderOwnedLinks();
 }
 
 async function refreshOverview({ quiet = false } = {}) {
@@ -435,6 +630,7 @@ function init() {
     try {
       const payload = await api("/api/public-links", { method: "POST", body: { targetUrl, title, code, expiry } });
       const link = payload.link;
+      rememberOwnedLink(link);
       state.highlightCode = link.code;
       showResult(link);
       $("#create-form").reset();
@@ -478,6 +674,67 @@ function init() {
     await refreshOverview({ quiet: false });
     if (state.overview) showToast("账本已刷新到最新。");
   });
+
+  $("#edit-close").addEventListener("click", closeEditDialog);
+  $("#edit-cancel").addEventListener("click", closeEditDialog);
+  $("#edit-dialog").addEventListener("cancel", () => { editingCode = null; });
+  $("#edit-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!editingCode) return;
+    const item = state.owned.find((entry) => entry.code === editingCode);
+    if (!item) { closeEditDialog(); return; }
+    const targetInput = $("#edit-target");
+    const titleInput = $("#edit-title");
+    const expiry = $("#edit-expiry").value;
+    const message = $("#edit-message");
+    const save = $("#edit-save");
+    if (!targetInput.value.trim()) {
+      message.textContent = "请填写目标链接，例如 https://example.com/。";
+      targetInput.focus();
+      return;
+    }
+    const patch = { targetUrl: targetInput.value.trim(), title: titleInput.value.trim() };
+    if (expiry !== "keep") patch.expiry = expiry;
+    save.disabled = true;
+    message.textContent = "正在保存修改…";
+    try {
+      const payload = await manageLinkRequest("PATCH", item.code, item.manageToken, patch);
+      const updated = payload.link;
+      updateOwnedRecord(item.code, { title: updated.title, targetUrl: updated.targetUrl, expiry: updated.expiry, active: updated.active });
+      closeEditDialog();
+      showToast("短链已更新，边缘快照最多 30 秒内生效。");
+      await refreshOverview({ quiet: true });
+      renderOwnedLinks();
+    } catch (error) {
+      message.textContent = error.status === 401 || error.status === 403 ? "管理凭据无效，无法保存这条短链。" : (error.message || "保存失败，请稍后再试。");
+    } finally {
+      if (!save.isConnected) return;
+      save.disabled = false;
+    }
+  });
+
+  $("#qr-close").addEventListener("click", closeQrDialog);
+  $("#qr-dialog").addEventListener("close", () => { qrCurrent = null; });
+  $("#qr-copy").addEventListener("click", async () => {
+    if (!qrCurrent) return;
+    const ok = await copyText(qrCurrent.url);
+    showToast(ok ? "公开短链已复制。" : "复制失败，请手动选择复制。");
+  });
+  $("#qr-download").addEventListener("click", () => {
+    if (!qrCurrent) return;
+    const blob = new Blob([qrCurrent.svg], { type: "image/svg+xml;charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `linktrail-${qrCurrent.code}.svg`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    showToast("二维码 SVG 已下载。");
+  });
+
+  renderOwnedLinks();
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && state.overview) refreshOverview({ quiet: true });

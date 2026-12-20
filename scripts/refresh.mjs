@@ -7,6 +7,7 @@ const indexPath = path.join(root, "index.html");
 const HOST = "linktrail.edgeone.run";
 const TTL_MS = 3 * 60 * 60 * 1000;
 const FRESH_MS = 45 * 60 * 1000;
+const ENTRY_TEMPLATE_VERSION = 2;
 const force = process.argv.includes("--force") || process.env.FORCE_REFRESH === "true";
 
 let previous = null;
@@ -16,6 +17,7 @@ try {
 
 const now = Date.now();
 const previousIsFresh = previous &&
+  previous.entryTemplateVersion === ENTRY_TEMPLATE_VERSION &&
   typeof previous.issuedAt === "number" &&
   typeof previous.expiresAt === "number" &&
   now - previous.issuedAt < FRESH_MS &&
@@ -64,7 +66,7 @@ const issuedAt = timestamp * 1000;
 const expiresAt = issuedAt + TTL_MS;
 const signedUrl = `https://${HOST}?eo_token=${encodeURIComponent(urlToken)}&eo_time=${timestamp}`;
 const generatedAt = new Date().toISOString();
-const state = { host: HOST, signedUrl, issuedAt, expiresAt, generatedAt, ttlSeconds: 10800 };
+const state = { host: HOST, signedUrl, issuedAt, expiresAt, generatedAt, ttlSeconds: 10800, entryTemplateVersion: ENTRY_TEMPLATE_VERSION };
 fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n");
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -74,9 +76,8 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>链迹 LinkTrail · 正在打开账本</title>
+<title>链迹 LinkTrail · 正在打开</title>
 <meta name="robots" content="index,nofollow">
-<meta http-equiv="refresh" content="1;url=${esc(signedUrl)}">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -100,14 +101,28 @@ const html = `<!doctype html>
 <main class="card">
   <div class="kicker"><span><b>LINKTRAIL</b> / STABLE ENTRY</span><span>EDGEONE MAKERS · FREE DEPLOYMENT</span></div>
   <h1>正在打开<br>链迹 LinkTrail</h1>
-  <p class="lead">这是一个固定入口。真正的应用和点击账本运行在 <strong>EdgeOne Makers Free 套餐</strong>的生产部署上。若没有自动跳转，请点击下方按钮。</p>
-  <a class="btn" href="${esc(signedUrl)}">进入链迹账本 <span aria-hidden="true">→</span></a>
-  <div class="facts"><span>0 台服务器</span><span>EDGE + CLOUD + BLOB</span><span>签名入口自动刷新</span></div>
-  <p class="status">当前官方签名入口签发于 ${esc(issuedLocal)}（北京时间），约 3 小时有效。<br>此页由 GitHub Pages 托管，GitHub Actions 定时向 Makers API 申请新的预览入口。<br>它是访问入口层，不是 EdgeOne Makers 自定义域名；项目部署 ID：dp75hbdqx5r2。</p>
+  <p class="lead" id="lead">这是一个固定入口。真正的应用和点击账本运行在 <strong>EdgeOne Makers Free 套餐</strong>的生产部署上；也可以带 <strong>?go=短码</strong> 直接打开一条公开短链。若没有自动跳转，请点击下方按钮。</p>
+  <a class="btn" id="enter" href="${esc(signedUrl)}">进入链迹 <span aria-hidden="true">→</span></a>
+  <div class="facts"><span>0 台服务器</span><span>EDGE + CLOUD + BLOB</span><span>公开短链固定入口</span><span>签名自动刷新</span></div>
+  <p class="status" id="status">当前官方签名签发于 ${esc(issuedLocal)}（北京时间），约 3 小时有效。<br>此页由 GitHub Pages 托管，GitHub Actions 定时向 Makers API 申请新的预览签名。<br>它是访问入口层，不是 EdgeOne Makers 自定义域名；实际部署为 linktrail（Free）。</p>
 </main>
 <script>
-  // A fixed entry can refresh its own redirect; the app itself remains on EdgeOne Makers.
-  window.setTimeout(function () { window.location.replace(${JSON.stringify(signedUrl)}); }, 350);
+  (function () {
+    var rootSigned = ${JSON.stringify(signedUrl)};
+    var target = rootSigned;
+    var rawCode = new URLSearchParams(window.location.search).get("go");
+    var code = rawCode ? String(rawCode).toLowerCase() : "";
+    if (/^[a-z0-9][a-z0-9_-]{2,23}$/.test(code)) {
+      var signed = new URL(rootSigned);
+      var next = new URL("/go/" + encodeURIComponent(code), signed.origin);
+      next.search = signed.search;
+      target = next.toString();
+      document.getElementById("enter").href = target;
+      document.getElementById("lead").innerHTML = "正在打开短链 <strong>/go/" + code + "</strong>。请求会被送到 EdgeOne Makers 上的真实部署，再由边缘返回 302。";
+      document.title = "链迹 LinkTrail · 正在打开 /go/" + code;
+    }
+    window.setTimeout(function () { window.location.replace(target); }, 380);
+  })();
 </script>
 </body>
 </html>

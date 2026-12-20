@@ -16,7 +16,7 @@ function publicLink(link) {
 }
 
 export async function onRequest({ request, env }) {
-  if (request.method !== "POST" && request.method !== "PATCH") return methodNotAllowed("POST, PATCH");
+  if (!["POST", "PATCH", "DELETE"].includes(request.method)) return methodNotAllowed("POST, PATCH, DELETE");
   try {
     const adminToken = env?.ADMIN_TOKEN || process.env.ADMIN_TOKEN;
     if (!adminToken) {
@@ -27,6 +27,11 @@ export async function onRequest({ request, env }) {
     }
     const body = await readJson(request, { maxBytes: 32768 });
     const service = new LinkTrailService(createStore());
+    if (request.method === "DELETE") {
+      const result = await service.deleteLinkByCode(body.code);
+      console.log(`[linktrail] owner link deleted code=${result.code}`);
+      return json({ ok: true, ...result }, 200);
+    }
     if (request.method === "PATCH") {
       const updated = await service.updateLink(body.code, {
         targetUrl: body.targetUrl,
