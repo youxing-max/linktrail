@@ -1,13 +1,86 @@
-# 链迹 LinkTrail · 稳定访问入口
+# 链迹 LinkTrail
 
-这是 LinkTrail 的固定访问入口层，不是 EdgeOne Makers 自定义域名，也不替代项目本身。
+一条会记账的短链，跑在 **EdgeOne Makers** 上。  
+任意公开的 **https** 网站都可以折成一条 `/go/你的后缀`：可选后缀、可选有效期，点击后由 Edge 返回 302，账本记录来源、地区与粗粒度设备，不写 Cookie、不保存原始 IP。
 
-- 固定入口：https://youxing-max.github.io/linktrail/
-- 实际部署：EdgeOne Makers 项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，生产部署 `dp75hbdqx5r2`
-- 访问流程：GitHub Pages 固定入口 → GitHub Actions 通过 Makers API 获取当前有效的官方签名预览地址 → 自动跳转到 EdgeOne Makers 上的真实部署。
-- 官方默认预览域名在中国大陆按规则约有 3 小时签名有效期。`scripts/refresh.mjs` 在入口签发超过 45 分钟后申请新的签名；`.github/workflows/refresh.yml` 每 20 分钟检查一次，并在内容变化时提交 `index.html` 与 `latest.json`。
-- `MAKERS_TOKEN` 仅存放在本仓库 Actions Secrets，不在页面、仓库文件或日志中输出。
-- 页面由 `scripts/refresh.mjs` 生成；手动刷新可运行 `MAKERS_TOKEN=... node scripts/refresh.mjs --force`。
-- 该方案免费，但它只是稳定跳转层；正式对外仍建议在 EdgeOne Makers 绑定自有域名并启用 HTTPS。
+**稳定入口**：https://youxing-max.github.io/linktrail/  
+打开固定入口后会自动跳转到项目当前有效的 EdgeOne Makers 官方签名地址；应用与账本实际运行在 `linktrail.edgeone.run` 的 Free 套餐部署上。
 
-维护来源：LinkTrail 征文项目。此仓库只保存入口页与刷新脚本，不包含管理员令牌或项目私有密钥。
+> 根目录的 `index.html` / `latest.json` / `scripts/refresh.mjs` 是免费的 GitHub Pages 固定入口层，不是 EdgeOne Makers 自定义域名。应用源码在 [`app/`](./app)。
+
+## 现在能做什么
+
+- **任意公开 HTTPS 网站**：个人网站、作品集、文档、GitHub 仓库、商店、活动页都可以，不再限制为比赛或白名单域名。
+- **自定义短链**：可选 3–24 位后缀（小写字母、数字、短横线、下划线），也可以留空自动生成；可选标题最多 48 字。
+- **可选有效期**：1 天、7 天、30 天、90 天或永久有效；默认 30 天，过期自动失效并释放名额。
+- **安全边界**：只接受 https；拒绝内嵌用户名密码、非标准端口、localhost / .local / .internal，以及私有、环回、链路本地、保留 IP 地址。仅做 302 跳转，不抓取目标站点内容。
+- **点击账本**：今天、近 7 天、累计点击、来源域名排行、设备分布、最近点击流；不购买服务器，不需要 Cookie 同意弹窗。
+- **管理接口**：管理员通过 Bearer Token 可创建/修改长期链接（`POST /api/links` / `PATCH /api/links`）；公开创建当前最多同时生效 200 条。
+
+## 目录
+
+```text
+.
+├── index.html / latest.json          # GitHub Pages 固定入口（自动生成）
+├── scripts/refresh.mjs               # 定时刷新 Makers 官方签名地址
+├── .github/workflows/refresh.yml     # 每 20 分钟检查，超过 45 分钟就续签
+└── app/                              # LinkTrail 应用源码（Makers 项目根目录）
+    ├── index.html / src/             # Vite + 原生 JS 前端
+    ├── shared/                       # 校验、服务层、HTTP、Blob 适配
+    ├── cloud-functions/api/          # public-links、links、collect、overview、snapshot、health
+    ├── edge-functions/go/[code].js   # 边缘 302 与异步 click 上报
+    └── tests/core.test.mjs           # node:test 单元测试
+```
+
+## 本地测试与构建
+
+```bash
+cd app
+npm install
+node --test tests/*.test.mjs   # 9 个用例
+npm run build                  # Vite 输出 dist/
+```
+
+## 创建公开短链
+
+```http
+POST /api/public-links
+Content-Type: application/json
+
+{ "targetUrl": "https://github.com/youxing-max/linktrail", "title": "LinkTrail 源码", "code": "source", "expiry": "never" }
+```
+
+`expiry` 可选 `1d` / `7d` / `30d` / `90d` / `never`，省略为 `30d`。  
+成功返回 201，包含 `code`、`shortPath`、`targetUrl`、`expiresAt`、`isDemo` 等字段。旧路径 `POST /api/demo-links` 仍保留兼容。
+
+错误边界示例：非 https 或含账号密码返回 400；内网/保留地址返回 422；重复后缀返回 409；超过 200 条在效公开短链返回 409。
+
+其他接口：`GET /api/overview`、`GET /api/snapshot`、`GET /api/health`、`POST /api/collect`（内部异步记账）。管理员接口需要 `Authorization: Bearer $ADMIN_TOKEN`。
+
+## 部署到 EdgeOne Makers
+
+```bash
+cd app
+makers link -n linktrail             # 选择已有项目或按提示创建
+makers env set ADMIN_TOKEN "<随机长令牌>"
+makers deploy -n linktrail --json
+```
+
+当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dpo7spk5k8cy`，默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
+
+根目录入口的 Actions Secret 名称为 `MAKERS_TOKEN`（仅存放在加密的 Actions Secrets 中，不写入页面或日志）。脚本超过 45 分钟才续签，签名本身有效 3 小时，每 20 分钟检查一次。
+
+## 还需要什么才能正式对公众开放
+
+当前版本适合个人或小团队使用、验证和演示；若面向大量陌生用户，还需补上：
+
+1. **防滥用与内容安全**：按 IP/设备的创建限流、人机验证、恶意/钓鱼 URL 信誉检测或黑名单、滥用举报与管理员下架；目前只有 200 条在效总量、有效期回收、协议/端口/内网地址拦截。
+2. **用户账号与自助管理**：登录、"我的短链"列表、编辑/停用/删除自己的链接；当前公开创建者没有管理凭据，只有站点管理员可通过 Bearer Token 修改。
+3. **可扩展的统计聚合**：`/api/overview` 目前要扫描点击事件对象，279 次点击时中位数约 2.9 秒；事件继续增长后应做预聚合或缓存。
+4. **稳定自定义域名、HTTPS 与备案**：GitHub Pages 入口只是免费过渡，正式业务应在 EdgeOne Makers 绑定自有域名（并视可用区完成备案）。
+5. **合规与运营**：隐私说明、服务条款、滥用联系渠道、监控告警与备份。
+
+## 隐私与许可证
+
+应用不写 Cookie，不保存原始 IP、完整 User-Agent 或来源页查询串；只存点击时间、来源域名、国家/地区代码和粗粒度设备类型。  
+这是个人项目的源码，按现状提供，无 SLA；请自行评估使用与部署风险。

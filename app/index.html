@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#11221d" />
+    <meta name="description" content="链迹 LinkTrail：给个人与小团队的短链和点击账本。任意公开 https 网站都能生成短链，可选有效期，边缘秒跳、无 Cookie 记账。" />
+    <meta property="og:title" content="链迹 LinkTrail｜给个人与小团队的短链与点击账本" />
+    <meta property="og:description" content="把你的网站折成一条有记忆的短链。真正跑在 EdgeOne Makers 上的 Serverless 小项目。" />
+    <meta property="og:type" content="website" />
+    <title>链迹 LinkTrail｜把每一次点击，记进账本</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2311221d'/%3E%3Cpath d='M25 39l14-14M22 29a8 8 0 0 1 0-11l2-2a8 8 0 0 1 11 0M42 35a8 8 0 0 1 0 11l-2 2a8 8 0 0 1-11 0' fill='none' stroke='%23f4c95d' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="site-header">
+        <a class="brand" href="#top" aria-label="链迹 LinkTrail 首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="34" height="34" fill="none">
+              <rect x="1" y="1" width="38" height="38" rx="9" fill="#11221d" />
+              <path d="M16.5 23.5l7-7M14 18.5a5 5 0 0 1 0-7l1.4-1.4a5 5 0 0 1 7.1 0M26 21.5a5 5 0 0 1 0 7L24.6 30a5 5 0 0 1-7.1 0" stroke="#f4c95d" stroke-width="3" stroke-linecap="round" />
+              <circle cx="31" cy="9" r="3" fill="#f0502d" />
+            </svg>
+          </span>
+          <span class="brand-word"><strong>链迹</strong><span>LINKTRAIL</span></span>
+        </a>
+        <nav class="site-nav" aria-label="页面导航">
+          <a href="#create">生成短链</a>
+          <a href="#ledger">实时账本</a>
+          <a href="#how">运行方式</a>
+          <a href="#cost">成本账</a>
+        </nav>
+        <a class="status-chip" id="hero-status" href="#ledger" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="status-label">连接账本中</span>
+        </a>
+      </header>
+
+      <main id="top">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-rule"></span>给个人与小团队的品牌短链与点击账本</p>
+            <h1 id="hero-title"><span class="h1-line">把每一次点击，</span><br /><span class="marker">记进账本。</span></h1>
+            <p class="lead">
+              链迹是跑在 <strong>EdgeOne Makers</strong> 上的短链小工具：把你的作品、文档、GitHub 仓库或任何公开的 https 网站，折成一条 <strong>边缘秒跳</strong>、<strong>无 Cookie 记账</strong> 的短链；哪条链接带来多少次点击，一眼看清。
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#create">生成我的短链 <span aria-hidden="true">↓</span></a>
+              <a class="btn btn-outline" href="#ledger">先看实时账本</a>
+            </div>
+            <ul class="proof-list" aria-label="项目特点">
+              <li><span>01</span>0 台服务器</li>
+              <li><span>02</span>0 个跟踪 Cookie</li>
+              <li><span>03</span>3 层 Serverless 接力</li>
+            </ul>
+          </div>
+
+          <div class="hero-visual" aria-label="实时点击收据">
+            <div class="receipt-shadow" aria-hidden="true"></div>
+            <article class="receipt">
+              <header class="receipt-head">
+                <span>CLICK RECEIPT · 点击收据</span>
+                <span class="live-pill"><i></i>LIVE</span>
+              </header>
+              <div class="receipt-label">累计点击 / TOTAL CLICKS</div>
+              <div class="receipt-total" id="receipt-total">—</div>
+              <div class="receipt-perforation" aria-hidden="true"></div>
+              <dl class="receipt-list">
+                <div><dt>今日新增</dt><dd id="receipt-today">—</dd></div>
+                <div><dt>生效短链</dt><dd id="receipt-links">—</dd></div>
+                <div><dt>最近一笔</dt><dd id="receipt-last">等第一笔点击</dd></div>
+              </dl>
+              <div class="receipt-perforation" aria-hidden="true"></div>
+              <div class="barcode" aria-hidden="true"></div>
+              <div class="receipt-code" aria-hidden="true">EDGE · CLOUD · BLOB / LT-2026-1220</div>
+              <footer class="receipt-foot">CHAIN OF CLICKS · KEPT AT THE EDGE</footer>
+            </article>
+            <div class="float-tag float-tag-a" aria-hidden="true">↳ 302 · EDGE REDIRECT</div>
+            <div class="float-tag float-tag-b" aria-hidden="true">WAITUNTIL · 异步记账</div>
+            <div class="stamp" aria-hidden="true"><span>NO</span><span>COOKIE</span><small>PRIVACY SAFE</small></div>
+          </div>
+        </section>
+
+        <div class="ticker" aria-hidden="true">
+          <div class="ticker-track">
+            <span>点击有迹</span><i>✦</i><span>跳转无声</span><i>✦</i><span>CLICK HAS A TRAIL</span><i>✦</i><span>ZERO SERVERS</span><i>✦</i><span>跑在边缘</span><i>✦</i><span>记在云端</span><i>✦</i>
+            <span>点击有迹</span><i>✦</i><span>跳转无声</span><i>✦</i><span>CLICK HAS A TRAIL</span><i>✦</i><span>ZERO SERVERS</span><i>✦</i><span>跑在边缘</span><i>✦</i><span>记在云端</span><i>✦</i>
+          </div>
+        </div>
+
+        <section id="create" class="section create-section" aria-labelledby="create-title">
+          <div class="section-heading">
+            <p class="kicker"><span>01</span>生成短链</p>
+            <h2 id="create-title">把长链接，折成一条<br class="desktop-break" />有记忆的短链。</h2>
+            <p class="section-desc">
+              填一个你想分享的公开 https 网站，作品集、文档、GitHub 仓库或活动页都可以。自己定后缀和有效期，生成一条真的会跳转、真的会记账的短链。
+            </p>
+          </div>
+
+          <div class="create-grid">
+            <form id="create-form" class="paper-card create-form" novalidate>
+              <div class="field">
+                <label for="target-url">目标链接 <span>必填 · 仅 https</span></label>
+                <input id="target-url" name="targetUrl" type="url" inputmode="url" placeholder="https://github.com/you/your-project" autocomplete="off" spellcheck="false" required aria-describedby="form-message" />
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="link-title">给它起个名 <span>可选 · 最多 48 字</span></label>
+                  <input id="link-title" name="title" type="text" placeholder="例：我的作品集 / GitHub 仓库" maxlength="48" autocomplete="off" />
+                </div>
+                <div class="field field-code">
+                  <label for="link-code">自定义后缀 <span>可选 · 3–24 位</span></label>
+                  <div class="code-input-wrap">
+                    <span aria-hidden="true">/go/</span>
+                    <input id="link-code" name="code" type="text" placeholder="自动生成" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,23}" />
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="link-expiry">有效期 <span>到期自动失效 · 可选永久</span></label>
+                <select id="link-expiry" name="expiry">
+                  <option value="1d">1 天</option>
+                  <option value="7d">7 天</option>
+                  <option value="30d" selected>30 天</option>
+                  <option value="90d">90 天</option>
+                  <option value="never">永久有效</option>
+                </select>
+              </div>
+              <div class="preset-row" aria-label="示例链接快捷填入">
+                <span class="preset-label">换个例子</span>
+                <button type="button" class="preset-chip" data-url="https://github.com/" data-title="GitHub">GitHub</button>
+                <button type="button" class="preset-chip" data-url="https://cloud.tencent.com/" data-title="腾讯云">腾讯云</button>
+                <button type="button" class="preset-chip" data-url="https://pages.edgeone.ai/zh/document/edge-functions" data-title="EdgeOne 文档">EdgeOne 文档</button>
+                <button type="button" class="preset-chip" data-url="{{ORIGIN}}/" data-title="链迹首页">链迹首页</button>
+              </div>
+              <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+              <button class="btn btn-primary btn-wide" id="create-submit" type="submit">
+                <span class="btn-label">生成我的短链</span><span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+              <p class="form-note"><span aria-hidden="true">§</span> 任何公开的 https 网站都可以，不限大赛或白名单；本机、内网、非标准端口与危险协议会被拒绝。公开短链最多同时生效 200 条，到期或过期后自动释放。</p>
+            </form>
+
+            <div class="paper-card result-card" id="result-card" aria-live="polite">
+              <div class="result-empty" id="result-empty">
+                <div class="empty-seal" aria-hidden="true">READY<br />TO<br />LOG</div>
+                <p class="eyebrow small">等待生成</p>
+                <h3>你的短链会出现在这里</h3>
+                <p>提交左侧表单，这条短链会立刻写进 Blob；点击后，账本会多出一笔真实的记录。</p>
+                <div class="empty-demo" aria-hidden="true">
+                  <span>链迹.短链</span><span>/ go / ······</span><span>→</span>
+                </div>
+              </div>
+              <div class="result-content" id="result-content" hidden>
+                <p class="eyebrow small success"><span aria-hidden="true">●</span> 已写入账本</p>
+                <h3 id="result-title"></h3>
+                <div class="short-link-box">
+                  <code id="result-url"></code>
+                  <button type="button" class="copy-btn" id="copy-result">复制短链</button>
+                </div>
+                <p class="result-target">目标：<span id="result-target"></span></p>
+                <div class="result-meta" id="result-meta"></div>
+                <div class="result-actions">
+                  <a class="btn btn-primary" id="result-open" href="#" target="_blank" rel="noopener">打开并记一笔 <span aria-hidden="true">↗</span></a>
+                  <button class="btn btn-outline" id="result-again" type="button">再生成一条</button>
+                </div>
+                <p class="micro-note">提示：点击短链后回到本页，账本约 30 秒内自动刷新；也可以点「刷新账本」立即查看。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="ledger" class="ledger-band" aria-labelledby="ledger-title">
+          <div class="section ledger-section">
+            <div class="section-heading ledger-heading">
+              <div>
+                <p class="kicker light"><span>02</span>实时账本</p>
+                <h2 id="ledger-title">今天的点击，<br />不靠猜。</h2>
+              </div>
+              <div class="ledger-meta">
+                <span class="live-pill ghost"><i></i>从 Blob 实时汇总</span>
+                <span id="updated-at">等待数据</span>
+                <button id="refresh-btn" class="text-btn" type="button">刷新账本 <span class="spin" aria-hidden="true">↻</span></button>
+              </div>
+            </div>
+
+            <div class="stat-grid" aria-label="账本核心数据">
+              <article class="stat-card stat-primary">
+                <div class="stat-top"><span>累计点击</span><span class="stat-index">A</span></div>
+                <strong class="stat-num" id="stat-total">—</strong>
+                <p>每一条短链被访问的总次数</p>
+                <div class="stat-spark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top"><span>今日点击</span><span class="stat-date" id="stat-date">—</span></div>
+                <strong class="stat-num" id="stat-today">—</strong>
+                <p>按北京时间（UTC+8）切日</p>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top"><span>近 7 天点击</span><span class="stat-index">C</span></div>
+                <strong class="stat-num" id="stat-week">—</strong>
+                <p>滚动 7 天，不抹去历史累计</p>
+              </article>
+              <article class="stat-card stat-dark">
+                <div class="stat-top"><span>生效短链</span><span class="stat-index">D</span></div>
+                <strong class="stat-num" id="stat-links">—</strong>
+                <p><span id="stat-demo-links">—</span> 条公开短链 · <span id="stat-owner-links">—</span> 条管理员链接</p>
+              </article>
+            </div>
+
+            <div class="charts-grid">
+              <article class="paper-card chart-card">
+                <header class="card-head">
+                  <div><p class="eyebrow small">近 7 天走势</p><h3>点击流向</h3></div>
+                  <div class="chart-total"><strong id="chart-total">—</strong><span>次 · 7 DAYS</span></div>
+                </header>
+                <div id="bar-chart" class="bar-chart" role="img" aria-label="近 7 天每日点击柱状图"></div>
+              </article>
+              <article class="paper-card sources-card">
+                <header class="card-head">
+                  <div><p class="eyebrow small">来源切片</p><h3>从哪里来</h3></div>
+                  <span class="mini-note">仅存来源域名</span>
+                </header>
+                <div id="sources-list" class="rank-list"></div>
+                <div class="device-wrap">
+                  <p class="mini-title">设备类型</p>
+                  <div id="device-strip" class="device-strip"></div>
+                </div>
+              </article>
+            </div>
+
+            <div class="ledger-grid">
+              <article class="paper-card links-card">
+                <header class="card-head">
+                  <div><p class="eyebrow small">短链名录</p><h3>正在生效的链接</h3></div>
+                  <span class="count-pill" id="links-count">0 条</span>
+                </header>
+                <div id="links-list" class="links-list"></div>
+                <p class="table-foot" id="links-foot">管理员链接优先展示，随后是最新创建的公开短链。</p>
+              </article>
+              <article class="paper-card clicks-card">
+                <header class="card-head">
+                  <div><p class="eyebrow small">最近点击流</p><h3>刚刚发生</h3></div>
+                  <span class="stream-live"><i></i>LIVE</span>
+                </header>
+                <ol id="recent-clicks" class="click-stream"></ol>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section id="how" class="section how-section" aria-labelledby="how-title">
+          <div class="section-heading">
+            <p class="kicker"><span>03</span>运行方式</p>
+            <h2 id="how-title">一次跳转，<br />三层 Serverless 接力。</h2>
+            <p class="section-desc">没有常驻服务器，也没有需要自己续期的证书。每个请求只走它该走的那一层。</p>
+          </div>
+
+          <div class="flow-ribbon" aria-label="短链处理流程">
+            <span class="flow-node hot">访客 GET /go/:code</span><span class="flow-arrow">→</span>
+            <span class="flow-node edge">Edge Function · 302</span><span class="flow-arrow async">⇢ waitUntil</span>
+            <span class="flow-node cloud">Cloud Function · 记账</span><span class="flow-arrow">→</span>
+            <span class="flow-node blob">Blob · 不可变事件</span>
+          </div>
+
+          <div class="how-grid">
+            <article class="how-card">
+              <div class="how-num">01</div>
+              <div class="how-tag"><span class="dot orange"></span>EDGE · 热路径</div>
+              <h3>跳转快一点，<br />统计慢一点也不怕</h3>
+              <p>Edge Function 在离访客最近的节点运行。它把短链快照缓存在函数实例内，命中后直接返回 302；点击日志通过 <code>waitUntil()</code> 异步交给云端，不阻塞浏览器。</p>
+              <div class="code-snippet"><span>edge-functions/go/[code].js</span><code>return new Response(null, { status: 302, headers: { Location: target } })</code></div>
+            </article>
+            <article class="how-card">
+              <div class="how-num">02</div>
+              <div class="how-tag"><span class="dot mint"></span>CLOUD · 控制面</div>
+              <h3>该校验的，<br />一条都不省</h3>
+              <p>Cloud Function 负责创建短链、校验 https 与安全边界、生成后缀、拦截重复代码，并把点击事件汇总成账本。管理员接口用 Bearer Token 保护；公开创建不限目标网站，可选有效期，最多同时生效 200 条。</p>
+              <div class="code-snippet"><span>cloud-functions/api/public-links.js</span><code>POST /api/public-links → 201 · 写入 Blob → 更新账本</code></div>
+            </article>
+            <article class="how-card">
+              <div class="how-num">03</div>
+              <div class="how-tag"><span class="dot yellow"></span>BLOB · 数据层</div>
+              <h3>一条短链一个对象，<br />一次点击一个事件</h3>
+              <p>短链存为 <code>links/{code}.json</code>，每次点击生成唯一事件键 <code>clicks/{code}/{date}/{time}-{rand}.json</code>。创建用 <code>onlyIfNew</code> 防并发覆盖，账本和边缘解析都使用强一致读取。</p>
+              <div class="code-snippet"><span>@edgeone/pages-blob</span><code>store.setJSON(key, event, { onlyIfNew: true })</code></div>
+            </article>
+          </div>
+
+          <div class="privacy-note">
+            <span class="privacy-icon" aria-hidden="true">◌</span>
+            <div><strong>账本记什么，不记什么？</strong><p>只保存点击时间、来源域名、国家/地区代码、粗粒度设备类型。不写 Cookie，不保存原始 IP，也不存完整 User-Agent 或来源页查询串。</p></div>
+          </div>
+        </section>
+
+        <section id="cost" class="cost-section" aria-labelledby="cost-title">
+          <div class="cost-panel">
+            <div class="cost-copy">
+              <p class="kicker light"><span>04</span>成本账</p>
+              <h2 id="cost-title">先免费起步，<br />要正式对外，再升级。</h2>
+              <p class="cost-lead">
+                链迹当前就跑在 <strong>EdgeOne Makers 免费版</strong>上，这页展示的短链与点击都是真数据。
+                如果它要成为正式对外的品牌短链，需要稳定自定义域名、SLA 和更长日志时，再把专业版放进预算。
+              </p>
+              <div class="cost-points">
+                <div><span>当前实验</span><strong>¥0</strong><small>免费版配额内 · 用于验证流程</small></div>
+                <div><span>正式上线建议</span><strong>拼团 ¥119<small>/年·人</small></strong><small>3 人成团，折合约 ¥9.9/月</small></div>
+              </div>
+              <div class="cost-cta">
+                <a class="btn btn-light" href="https://edgeone.cloud.tencent.com/makers/promotion" target="_blank" rel="noopener">查看官方活动页 <span aria-hidden="true">↗</span></a>
+                <a class="text-link" href="https://pages.edgeone.ai/zh/document/billing-plan-comparison" target="_blank" rel="noopener">核对套餐配额原文</a>
+              </div>
+              <p class="fine-print">专业版刊例价 ¥140/月；Makers 专业版首发拼团活动时间为 2026.12.11–2027.1.31，须 3 人成团。价格与额度以活动页及官方套餐文档为准，本页仅作说明。</p>
+            </div>
+            <aside class="price-card" aria-label="专业版信息">
+              <div class="price-card-top"><span>MAKERS PRO</span><span>专业版</span></div>
+              <div class="price-big"><small>拼团年付折合</small><strong>¥9.9</strong><span>/ 月</span></div>
+              <p class="price-sub">119 元 / 年 / 人 · 3 人成团<br /><span>刊例价 140 元/月</span></p>
+              <ul class="price-list">
+                <li><span>01</span>140,000 MU / 月，云函数等按量抵扣</li>
+                <li><span>02</span>1,000 万次安全加速请求 + 200 GB 流量</li>
+                <li><span>03</span>Edge Functions 1,000 万次执行 / 1,000 万 ms CPU</li>
+                <li><span>04</span>日志与指标 7 天，Cloud Functions 并发 3,000</li>
+                <li><span>05</span>SLA 保障（需绑定自定义域名）与预览环境</li>
+              </ul>
+              <div class="price-card-foot">先看账本用了多少，再决定买不买。</div>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-main">
+          <div class="footer-brand">
+            <span class="brand-mark small" aria-hidden="true">
+              <svg viewBox="0 0 40 40" width="28" height="28" fill="none"><rect x="1" y="1" width="38" height="38" rx="9" fill="#f3efe4" /><path d="M16.5 23.5l7-7M14 18.5a5 5 0 0 1 0-7l1.4-1.4a5 5 0 0 1 7.1 0M26 21.5a5 5 0 0 1 0 7L24.6 30a5 5 0 0 1-7.1 0" stroke="#11221d" stroke-width="3" stroke-linecap="round" /></svg>
+            </span>
+            <div><strong>链迹 LinkTrail</strong><p>把每一次点击，记进账本。</p></div>
+          </div>
+          <nav class="footer-links" aria-label="相关链接">
+            <a href="https://github.com/youxing-max/linktrail" target="_blank" rel="noopener">项目源码（GitHub） ↗</a>
+            <a href="https://edgeone.cloud.tencent.com/makers/promotion" target="_blank" rel="noopener">专业版拼团活动 ↗</a>
+            <a href="https://pages.edgeone.ai/zh/document/edge-functions" target="_blank" rel="noopener">Edge Functions 文档 ↗</a>
+            <a href="https://pages.edgeone.ai/zh/document/blob-storage" target="_blank" rel="noopener">Blob 存储文档 ↗</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© 2026 链迹 LinkTrail · 跑在 EdgeOne Makers 上的短链与点击账本</span>
+          <span>数据口径：仅展示本实例真实累计的点击 · 不采集原始 IP / Cookie</span>
+        </div>
+      </footer>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
