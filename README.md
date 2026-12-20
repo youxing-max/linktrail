@@ -80,7 +80,7 @@ makers env set ADMIN_TOKEN "<随机长令牌>"
 makers deploy -n linktrail --json
 ```
 
-当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dptpewbapm9r`（v1.2.0），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
+当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dp6gopb3xt6b`（v1.2.0），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
 
 根目录入口的 Actions Secret 名称为 `MAKERS_TOKEN`（仅存放在加密的 Actions Secrets 中，不写入页面或日志）。脚本超过 45 分钟才续签，签名本身有效 3 小时，每 20 分钟检查一次。
 

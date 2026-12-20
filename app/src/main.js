@@ -419,67 +419,73 @@ function renderOwnedLinks() {
   const hasOverview = Boolean(state.overview);
   state.owned.forEach((item) => {
     const live = state.overview?.links?.find((link) => link.code === item.code) || null;
-    const missing = hasOverview && !live;
-    const expired = Boolean(live && !live.active && live.expiresAt && Date.parse(live.expiresAt) <= Date.now());
-    const active = Boolean(live?.active);
-    const statusText = !hasOverview ? "读取中" : missing ? "已不存在" : active ? "生效中" : expired ? "已过期" : "已停用";
-    const statusOff = !hasOverview ? true : missing ? true : !active;
+    const expired = live
+      ? Boolean(!live.active && live.expiresAt && Date.parse(live.expiresAt) <= Date.now())
+      : Boolean(item.expiresAt && Date.parse(item.expiresAt) <= Date.now());
+    const active = live ? Boolean(live.active) : !expired && item.active !== false;
+    const statusText = !hasOverview || !live ? "同步中" : active ? "生效中" : expired ? "已过期" : "已停用";
+    const statusOff = !hasOverview || !live ? true : !active;
     const title = live?.title || item.title || item.code;
     const targetUrl = live?.targetUrl || item.targetUrl || "";
     const shortPath = `/go/${item.code}`;
-    const expiry = !hasOverview ? "读取中" : !live ? "—" : !live.isDemo ? "长期有效" : !live.expiresAt ? "永久有效" : `至 ${formatDateTimeCST(live.expiresAt)}`;
+    const expiry = !hasOverview ? "读取中" : !live ? (item.expiresAt ? `至 ${formatDateTimeCST(item.expiresAt)}` : "—") : !live.isDemo ? "长期有效" : !live.expiresAt ? "永久有效" : `至 ${formatDateTimeCST(live.expiresAt)}`;
     const buttons = [];
     const makeButton = (label, className, handler) => {
       const button = el("button", { type: "button", class: `owned-btn${className ? " " + className : ""}`, text: label });
       button.addEventListener("click", () => handler(button));
       buttons.push(button);
     };
-    if (missing) {
-      makeButton("移除本机记录", "danger", async () => {
-        if (!window.confirm(`这条短链已经不在账本中，是否把它从本机列表中移除？`)) return;
-        forgetOwnedRecord(item.code);
-        renderOwnedLinks();
-      });
+    makeButton("复制短链", "primary", async () => {
+      const ok = await copyText(shareUrlFor(item.code));
+      showToast(ok ? `已复制 ${shortPath} 的公开短链` : "复制失败，请手动复制。");
+    });
+    makeButton("二维码", "", () => openQrDialog(item.code));
+    makeButton("编辑", "", () => openEditDialog(item.code));
+    if (expired) {
+      makeButton("续期", "", () => openEditDialog(item.code));
     } else {
-      makeButton("复制短链", "primary", async () => {
-        const ok = await copyText(shareUrlFor(item.code));
-        showToast(ok ? `已复制 ${shortPath} 的公开短链` : "复制失败，请手动复制。");
-      });
-      makeButton("二维码", "", () => openQrDialog(item.code));
-      makeButton("编辑", "", () => openEditDialog(item.code));
-      if (expired) {
-        makeButton("续期", "", () => openEditDialog(item.code));
-      } else {
-        makeButton(active ? "暂停" : "启用", "", async (button) => {
-          button.disabled = true;
-          try {
-            await manageLinkRequest("PATCH", item.code, item.manageToken, { active: !active });
-            updateOwnedRecord(item.code, { active: !active });
-            showToast(!active ? "短链已启用。" : "短链已暂停，边缘快照最多 30 秒内生效。");
-            await refreshOverview({ quiet: true });
-            renderOwnedLinks();
-          } catch (error) {
-            button.disabled = false;
-            showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法操作这条短链。" : `操作失败：${error.message}`);
-          }
-        });
-      }
-      makeButton("删除", "danger", async (button) => {
-        if (!window.confirm(`确定删除 ${shortPath}？短链会立即失效，它的点击记录也会从账本移除，无法恢复。`)) return;
+      makeButton(active ? "暂停" : "启用", "", async (button) => {
         button.disabled = true;
         try {
-          const result = await manageLinkRequest("DELETE", item.code, item.manageToken);
-          forgetOwnedRecord(item.code);
-          if (state.highlightCode === item.code) state.highlightCode = null;
-          showToast(`已删除 ${shortPath}${result.deletedClicks ? ` 和 ${result.deletedClicks} 条点击记录` : ""}。`);
-          await refreshOverview({ quiet: true });
+          const payload = await manageLinkRequest("PATCH", item.code, item.manageToken, { active: !active });
+          const liveEntry = state.overview?.links?.find((link) => link.code === item.code);
+          if (liveEntry) liveEntry.active = payload.link.active;
+          updateOwnedRecord(item.code, { active: payload.link.active });
           renderOwnedLinks();
+          showToast(!payload.link.active ? "短链已暂停，边缘快照最多 30 秒内生效。" : "短链已启用。");
+          await refreshOverview({ quiet: true });
         } catch (error) {
           button.disabled = false;
-          showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法删除这条短链。" : `删除失败：${error.message}`);
+          if (error.status === 404) showToast("这条短链已经不存在，可以删除本机记录。");
+          else showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法操作这条短链。" : `操作失败：${error.message}`);
         }
       });
     }
+    makeButton("删除", "danger", async (button) => {
+      if (!window.confirm(`确定删除 ${shortPath}？短链会立即失效，它的点击记录也会从账本移除，无法恢复。`)) return;
+      button.disabled = true;
+      try {
+        const result = await manageLinkRequest("DELETE", item.code, item.manageToken);
+        forgetOwnedRecord(item.code);
+        if (state.overview?.links) {
+          const index = state.overview.links.findIndex((link) => link.code === item.code);
+          if (index >= 0) state.overview.links.splice(index, 1);
+        }
+        if (state.highlightCode === item.code) state.highlightCode = null;
+        renderOwnedLinks();
+        showToast(`已删除 ${shortPath}${result.deletedClicks ? ` 和 ${result.deletedClicks} 条点击记录` : ""}。`);
+        await refreshOverview({ quiet: true });
+      } catch (error) {
+        button.disabled = false;
+        if (error.status === 404) {
+          forgetOwnedRecord(item.code);
+          renderOwnedLinks();
+          showToast("这条短链已经不存在，已从本机列表移除。");
+        } else {
+          showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法删除这条短链。" : `删除失败：${error.message}`);
+        }
+      }
+    });
     const card = el("article", { class: `owned-card${statusOff && hasOverview ? " is-paused" : ""}` }, [
       el("div", { class: "owned-top" }, [
         el("div", {}, [el("p", { class: "owned-code", text: shortPath }), el("h3", { class: "owned-title", text: title })]),
@@ -700,11 +706,23 @@ function init() {
     try {
       const payload = await manageLinkRequest("PATCH", item.code, item.manageToken, patch);
       const updated = payload.link;
+      const liveEntry = state.overview?.links?.find((link) => link.code === item.code);
+      if (liveEntry) {
+        liveEntry.title = updated.title;
+        liveEntry.targetUrl = updated.targetUrl;
+        liveEntry.expiresAt = updated.expiresAt;
+        liveEntry.expiry = updated.expiry;
+        liveEntry.active = updated.active;
+      }
       updateOwnedRecord(item.code, { title: updated.title, targetUrl: updated.targetUrl, expiry: updated.expiry, active: updated.active });
       closeEditDialog();
-      showToast("短链已更新，边缘快照最多 30 秒内生效。");
-      await refreshOverview({ quiet: true });
       renderOwnedLinks();
+      if (state.highlightCode === item.code) {
+        $("#result-title").textContent = updated.title;
+        $("#result-target").textContent = updated.targetUrl;
+      }
+      showToast(updated.active ? "短链已更新，边缘快照最多 30 秒内生效。" : "短链已更新；当前处于停用或已过期状态。");
+      await refreshOverview({ quiet: true });
     } catch (error) {
       message.textContent = error.status === 401 || error.status === 403 ? "管理凭据无效，无法保存这条短链。" : (error.message || "保存失败，请稍后再试。");
     } finally {
