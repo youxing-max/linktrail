@@ -126,6 +126,15 @@
                   <option value="never">永久有效</option>
                 </select>
               </div>
+              <details class="utm-builder">
+                <summary>高级选项 · 自动追加 UTM 推广参数（可选）</summary>
+                <div class="utm-grid">
+                  <div class="field"><label for="utm-source">utm_source</label><input id="utm-source" name="utmSource" type="text" maxlength="60" placeholder="github / newsletter" autocomplete="off" /></div>
+                  <div class="field"><label for="utm-medium">utm_medium</label><input id="utm-medium" name="utmMedium" type="text" maxlength="60" placeholder="social / email" autocomplete="off" /></div>
+                  <div class="field"><label for="utm-campaign">utm_campaign</label><input id="utm-campaign" name="utmCampaign" type="text" maxlength="60" placeholder="launch-2026" autocomplete="off" /></div>
+                </div>
+                <p class="utm-hint">填写后会把参数追加到目标链接；留空则完全保留原链接。已有同名参数会被覆盖，其他查询参数保持不变。</p>
+              </details>
               <div class="preset-row" aria-label="示例链接快捷填入">
                 <span class="preset-label">换个例子</span>
                 <button type="button" class="preset-chip" data-url="https://github.com/" data-title="GitHub">GitHub</button>
@@ -245,6 +254,10 @@
                   <div><p class="eyebrow small">短链名录</p><h3>正在生效的链接</h3></div>
                   <span class="count-pill" id="links-count">0 条</span>
                 </header>
+                <div class="link-search-wrap">
+                  <input id="link-search" type="search" placeholder="搜索标题、后缀或目标网站…" autocomplete="off" aria-label="筛选短链" />
+                  <button type="button" id="link-search-clear" class="link-search-clear" hidden>清空搜索</button>
+                </div>
                 <div id="links-list" class="links-list"></div>
                 <p class="table-foot" id="links-foot">管理员链接优先展示，随后是最新创建的公开短链。</p>
               </article>
@@ -382,10 +395,29 @@
         <div><p class="eyebrow small">SHARE BY QR</p><h3 id="qr-dialog-title">扫码打开短链</h3></div>
         <button type="button" class="dialog-close" id="qr-close" aria-label="关闭二维码窗口">×</button>
       </header>
-      <div class="qr-holder" id="qr-holder" aria-live="polite"></div>
+      <div class="qr-preview-grid">
+        <div><p class="qr-preview-label">二维码 SVG</p><div class="qr-holder" id="qr-holder" aria-live="polite"></div></div>
+        <div><p class="qr-preview-label">分享海报 PNG</p><canvas id="qr-poster" class="qr-poster" width="900" height="1200" aria-label="链迹短链分享海报预览"></canvas></div>
+      </div>
       <code class="qr-url" id="qr-url"></code>
-      <p class="qr-hint">二维码指向固定入口，不会随预览签名过期而失效；它仍然指向 EdgeOne Makers 上的同一条短链，点击照常入账。</p>
-      <div class="dialog-actions"><button type="button" class="btn btn-outline" id="qr-download">下载 SVG</button><button type="button" class="btn btn-primary" id="qr-copy">复制短链</button></div>
+      <p class="qr-hint">二维码和海报指向固定入口，不会随预览签名过期而失效；它们仍然指向 EdgeOne Makers 上的同一条短链，点击照常入账。</p>
+      <div class="dialog-actions"><button type="button" class="btn btn-outline" id="qr-download">下载 SVG</button><button type="button" class="btn btn-outline" id="qr-download-png">下载海报 PNG</button><button type="button" class="btn btn-primary" id="qr-copy">复制短链</button></div>
+    </dialog>
+    <dialog id="detail-dialog" class="trail-dialog detail-dialog" aria-labelledby="detail-dialog-title">
+      <header class="dialog-head">
+        <div><p class="eyebrow small">LINK INSIGHTS / 单链数据</p><h3 id="detail-dialog-title">短链数据</h3></div>
+        <button type="button" class="dialog-close" id="detail-close" aria-label="关闭数据窗口">×</button>
+      </header>
+      <p class="detail-code" id="detail-code"></p>
+      <p class="detail-target" id="detail-target"></p>
+      <div class="detail-stats" id="detail-stats"></div>
+      <div class="detail-grid">
+        <section class="detail-card detail-chart-card"><h4>近 7 天点击</h4><div id="detail-chart" class="detail-chart"></div></section>
+        <section class="detail-card"><h4>来源域名</h4><div id="detail-sources" class="detail-list"></div></section>
+        <section class="detail-card"><h4>访问地区</h4><div id="detail-countries" class="detail-list"></div></section>
+        <section class="detail-card"><h4>设备类型</h4><div id="detail-devices" class="detail-devices"></div></section>
+      </div>
+      <div class="dialog-actions"><button type="button" class="btn btn-outline" id="detail-copy">复制公开短链</button><button type="button" class="btn btn-outline" id="detail-share">二维码与海报</button><button type="button" class="btn btn-primary" id="detail-close-bottom">关闭</button></div>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>

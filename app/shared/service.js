@@ -348,7 +348,10 @@ export class LinkTrailService {
         clicks: 0,
         clicksToday: 0,
         last7: new Array(7).fill(0),
-        lastClickAt: null
+        lastClickAt: null,
+        sources: {},
+        countries: {},
+        devices: {}
       });
     }
 
@@ -387,6 +390,9 @@ export class LinkTrailService {
       sources[source] = (sources[source] || 0) + 1;
       countries[country] = (countries[country] || 0) + 1;
       devices[device] = (devices[device] || 0) + 1;
+      stat.sources[source] = (stat.sources[source] || 0) + 1;
+      stat.countries[country] = (stat.countries[country] || 0) + 1;
+      stat.devices[device] = (stat.devices[device] || 0) + 1;
       recent.push({
         code: event.code,
         clickedAt: event.clickedAt,
@@ -415,7 +421,10 @@ export class LinkTrailService {
           clicks: stat.clicks,
           clicksToday: stat.clicksToday,
           last7: stat.last7,
-          lastClickAt: stat.lastClickAt
+          lastClickAt: stat.lastClickAt,
+          sourcesTop: sortEntriesDescending(stat.sources).slice(0, 5),
+          countriesTop: sortEntriesDescending(stat.countries).slice(0, 5),
+          devices: Object.entries(stat.devices).map(([name, count]) => ({ name, count }))
         };
       })
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));

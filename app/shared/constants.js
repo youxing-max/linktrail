@@ -5,7 +5,7 @@ export const HEALTH_KEY = "meta/health.json";
 export const CODE_RE = /^[a-z0-9][a-z0-9_-]{2,23}$/;
 export const CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 export const TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const PUBLIC_LINK_LIMIT = 200;

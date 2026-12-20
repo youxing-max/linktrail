@@ -200,6 +200,9 @@ test("click events stay privacy-safe and aggregate into ledger totals", async ()
   assert.equal(rules.clicks, 2);
   assert.equal(rules.clicksToday, 1);
   assert.deepEqual(rules.last7, [0, 0, 0, 0, 1, 0, 1]);
+  assert.deepEqual(rules.sourcesTop, [{ name: "cloud.tencent.com", count: 1 }, { name: "github.com", count: 1 }]);
+  assert.deepEqual(rules.countriesTop, [{ name: "CN", count: 2 }]);
+  assert.deepEqual(rules.devices.sort((a, b) => a.name.localeCompare(b.name)), [{ name: "desktop", count: 1 }, { name: "mobile", count: 1 }]);
   assert.equal(overview.sourcesTop.find((x) => x.name === "github.com").count, 2);
   assert.equal(overview.recentClicks[0].code, "rules");
   assert.equal(overview.recentClicks.length, 4);
@@ -225,7 +228,7 @@ test("CST day bucketing and health", async () => {
   await store.setJSON(HEALTH_KEY, { updatedAt: "2026-12-20T00:00:00+08:00" });
   const health = await service.health();
   assert.equal(health.ok, true);
-  assert.equal(health.version, "1.2.0");
+  assert.equal(health.version, "1.3.0");
   assert.equal(health.markerAt, "2026-12-20T00:00:00+08:00");
   assert.equal(health.storage, "edgeone-blob");
 });

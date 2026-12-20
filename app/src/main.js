@@ -8,6 +8,7 @@ const shareUrlFor = (code) => `${SHARE_BASE}?go=${encodeURIComponent(code)}`;
 const numberFormatter = new Intl.NumberFormat("zh-CN");
 const COPY_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9" height="10"/><path d="M13 7V3H4v10h3"/></svg>';
 const OPEN_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v12h12v-4"/><path d="M11 3h6v6"/><path d="M17 3l-8 8"/></svg>';
+const CHART_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 16h14"/><path d="M5 13V9"/><path d="M9.5 13V5"/><path d="M14 13V7.5"/></svg>';
 
 const DEVICE_LABELS = { mobile: "手机", desktop: "桌面", tablet: "平板", bot: "机器人", unknown: "未知" };
 const COUNTRY_LABELS = {
@@ -36,10 +37,11 @@ const el = (tag, props = {}, children = []) => {
   return node;
 };
 
-const state = { overview: null, creating: false, refreshing: false, highlightCode: null, owned: loadOwnedLinks() };
+const state = { overview: null, creating: false, refreshing: false, highlightCode: null, owned: loadOwnedLinks(), searchQuery: "" };
 let toastTimer = null;
 let editingCode = null;
 let qrCurrent = null;
+let detailCurrentCode = null;
 
 function showToast(message) {
   const toast = $("#toast");
@@ -307,7 +309,9 @@ function linkBadge(link) {
 function renderLinks(data) {
   const container = $("#links-list");
   container.replaceChildren();
-  const active = data.links.filter((link) => link.active);
+  const activeAll = data.links.filter((link) => link.active);
+  const query = state.searchQuery.trim().toLowerCase();
+  const active = query ? activeAll.filter((link) => `${link.title} ${link.code} ${link.targetUrl}`.toLowerCase().includes(query)) : activeAll;
   const owners = active.filter((link) => !link.isDemo).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const demos = active.filter((link) => link.isDemo).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   let ordered = [...owners, ...demos];
@@ -316,10 +320,12 @@ function renderLinks(data) {
     if (highlighted) ordered = [highlighted, ...ordered.filter((link) => link.code !== state.highlightCode)];
   }
   const shown = ordered.slice(0, 12);
-  $("#links-count").textContent = `${fmt(active.length)} 条`;
+  $("#links-count").textContent = query ? `${fmt(active.length)} / ${fmt(activeAll.length)} 条` : `${fmt(activeAll.length)} 条`;
+  const clearButton = $("#link-search-clear");
+  if (clearButton) clearButton.hidden = !query;
 
   if (shown.length === 0) {
-    container.append(el("p", { class: "empty-row", text: "账本还是空的。生成第一条公开短链，它就会出现在这里。" }));
+    container.append(el("p", { class: "empty-row", text: activeAll.length === 0 ? "账本还是空的。生成第一条公开短链，它就会出现在这里。" : "没有匹配的生效短链，换个关键词试试。" }));
   }
 
   shown.forEach((link, index) => {
@@ -355,6 +361,8 @@ function renderLinks(data) {
         copyButton.style.color = "";
       }, 1400);
     });
+    const detailButton = el("button", { type: "button", class: "icon-btn", title: "查看单链数据", "aria-label": `查看 ${shortPath} 数据`, html: CHART_ICON });
+    detailButton.addEventListener("click", () => openDetailDialog(link.code));
     const openLink = el("a", { class: "icon-btn", href: syntacticallySafeGoUrl(link.code), target: "_blank", rel: "noopener", title: "打开短链", "aria-label": `打开 ${shortPath}`, html: OPEN_ICON });
     const row = el("div", { class: `link-row${link.code === state.highlightCode ? " is-highlight" : ""}` }, [
       el("span", { class: "link-index", text: String(index + 1).padStart(2, "0") }),
@@ -365,14 +373,16 @@ function renderLinks(data) {
       el("span", { class: "link-target", text: link.targetUrl.replace(/^https:\/\//, ""), title: link.targetUrl }),
       spark,
       el("div", { class: "link-clicks" }, [el("strong", { text: fmt(link.clicks) }), el("small", { text: "累计点击" })]),
-      el("div", { class: "link-actions" }, [copyButton, openLink])
+      el("div", { class: "link-actions" }, [detailButton, copyButton, openLink])
     ]);
     container.append(row);
   });
 
   const foot = $("#links-foot");
-  if (active.length > shown.length) {
-    foot.textContent = `展示 ${shown.length} 条（管理员链接优先 + 最近公开短链），共 ${fmt(active.length)} 条正在生效。公开短链最多同时生效 200 条，过期后自动释放。`;
+  if (query) {
+    foot.textContent = `搜索“${state.searchQuery.trim()}”命中 ${fmt(active.length)} 条（共 ${fmt(activeAll.length)} 条生效）。${active.length > shown.length ? `先展示前 ${shown.length} 条。` : ""}`;
+  } else if (activeAll.length > shown.length) {
+    foot.textContent = `展示 ${shown.length} 条（管理员链接优先 + 最近公开短链），共 ${fmt(activeAll.length)} 条正在生效。公开短链最多同时生效 200 条，过期后自动释放。`;
   } else {
     foot.textContent = "管理员链接优先展示，随后是最近创建的公开短链；公开短链到期或过期后自动释放。";
   }
@@ -439,7 +449,8 @@ function renderOwnedLinks() {
       const ok = await copyText(shareUrlFor(item.code));
       showToast(ok ? `已复制 ${shortPath} 的公开短链` : "复制失败，请手动复制。");
     });
-    makeButton("二维码", "", () => openQrDialog(item.code));
+    makeButton("数据", "", () => openDetailDialog(item.code));
+    makeButton("二维码 / 海报", "", () => openQrDialog(item.code));
     makeButton("编辑", "", () => openEditDialog(item.code));
     if (expired) {
       makeButton("续期", "", () => openEditDialog(item.code));
@@ -529,19 +540,243 @@ function closeEditDialog() {
   else dialog.removeAttribute("open");
 }
 
-function openQrDialog(code) {
+function openDetailDialog(code) {
+  const overview = state.overview;
+  const live = overview?.links?.find((link) => link.code === code);
+  if (!overview || !live) {
+    showToast("暂时没有这条短链的统计数据，稍后刷新再试。");
+    return;
+  }
+  detailCurrentCode = code;
+  const status = live.active ? "生效中" : (live.expiresAt && Date.parse(live.expiresAt) <= Date.now() ? "已过期" : "已停用");
+  $("#detail-dialog-title").textContent = live.title || code;
+  $("#detail-code").textContent = `/go/${code} · ${status}`;
+  $("#detail-target").textContent = live.targetUrl;
+  const stats = [
+    ["累计点击", fmt(live.clicks)],
+    ["今日点击", fmt(live.clicksToday)],
+    ["近 7 天", fmt((live.last7 || []).reduce((sum, value) => sum + value, 0))],
+    ["最近点击", live.lastClickAt ? formatDateTimeCST(live.lastClickAt) : "暂无"]
+  ];
+  $("#detail-stats").replaceChildren(...stats.map(([label, value]) => el("div", { class: "detail-stat" }, [el("span", { text: label }), el("strong", { text: value })])));
+
+  const chart = $("#detail-chart");
+  chart.replaceChildren();
+  const values = live.last7 || new Array(7).fill(0);
+  const max = Math.max(1, ...values);
+  const dates = overview.series?.map((item) => item.date) || [];
+  values.forEach((value, index) => {
+    const fill = el("div", { class: "detail-bar-fill" });
+    fill.style.height = `${Math.max(2, Math.round((Number(value) / max) * 100))}%`;
+    const label = dates[index] ? dates[index].slice(5) : String(index + 1);
+    chart.append(el("div", { class: `detail-bar-col${index === 6 ? " is-today" : ""}`, title: `${dates[index] || ""}：${value} 次点击` }, [
+      el("span", { class: "detail-bar-value", text: fmt(value) }),
+      el("div", { class: "detail-bar-track" }, [fill]),
+      el("span", { class: "detail-bar-label", text: index === 6 ? "今天" : label })
+    ]));
+  });
+
+  const renderDetailRows = (selector, items, labelFor) => {
+    const holder = $(selector);
+    holder.replaceChildren();
+    if (!items || items.length === 0) {
+      holder.append(el("p", { class: "detail-empty", text: "还没有相关数据。等下一次点击进来就会出现在这里。" }));
+      return;
+    }
+    items.forEach((item) => holder.append(el("div", { class: "detail-row" }, [el("span", { text: labelFor(item.name) }), el("b", { text: fmt(item.count) })])));
+  };
+  renderDetailRows("#detail-sources", live.sourcesTop, sourceLabel);
+  renderDetailRows("#detail-countries", live.countriesTop, countryLabel);
+  const devices = $("#detail-devices");
+  devices.replaceChildren();
+  if (!live.devices || live.devices.length === 0) {
+    devices.append(el("p", { class: "detail-empty", text: "还没有设备类型数据。" }));
+  } else {
+    live.devices.slice().sort((a, b) => b.count - a.count).forEach((item) => devices.append(el("span", { class: "detail-device" }, [DEVICE_LABELS[item.name] || item.name || "未知", el("b", { text: fmt(item.count) })])));
+  }
+
+  const dialog = $("#detail-dialog");
+  if (dialog && typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog) {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeDetailDialog() {
+  detailCurrentCode = null;
+  const dialog = $("#detail-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) dialog.close();
+  else dialog.removeAttribute("open");
+}
+
+function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+  const chars = Array.from(String(text || ""));
+  const lines = [];
+  let current = "";
+  for (const ch of chars) {
+    if (ctx.measureText(current + ch).width > maxWidth && current) {
+      lines.push(current);
+      current = ch;
+      if (lines.length === maxLines) break;
+    } else {
+      current += ch;
+    }
+  }
+  if (lines.length < maxLines && current) lines.push(current);
+  if (lines.length === maxLines) {
+    const shown = lines.join("").length;
+    if (shown < chars.length) {
+      let last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + "…").width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + "…";
+    }
+  }
+  return lines.length ? lines : [""];
+}
+
+async function drawSharePoster(canvas, { title, url, clicks, code, qrDataUrl }) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available");
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#11221d";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(243,239,228,0.1)";
+  for (let y = 18; y < H; y += 28) {
+    for (let x = 18; x < W; x += 28) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = "#f0502d";
+  ctx.fillRect(64, 61, 38, 4);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f4c95d";
+  ctx.font = '700 20px "SF Mono", Menlo, monospace';
+  ctx.fillText("LINKTRAIL / SHARE CARD", 120, 71);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#bfead7";
+  ctx.font = '700 17px "SF Mono", Menlo, monospace';
+  ctx.fillText("EDGEONE MAKERS · FREE", W - 64, 71);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f3efe4";
+  ctx.font = '900 66px "Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
+  const titleLines = wrapCanvasLines(ctx, title, 772, 3);
+  let titleY = 178;
+  for (const line of titleLines) {
+    ctx.fillText(line, 64, titleY);
+    titleY += 86;
+  }
+  ctx.fillStyle = "#f4c95d";
+  ctx.font = '700 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText("扫码打开我的短链，点击会记进账本。", 64, Math.min(488, titleY + 26));
+
+  const cardX = 64;
+  const cardY = 532;
+  const cardW = 772;
+  const cardH = 540;
+  ctx.fillStyle = "#f0502d";
+  ctx.fillRect(cardX + 14, cardY + 14, cardW, cardH);
+  ctx.fillStyle = "#fffdf7";
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  const qrImg = new Image();
+  qrImg.src = qrDataUrl;
+  try {
+    if (typeof qrImg.decode === "function") await qrImg.decode();
+    else await new Promise((resolve) => { qrImg.onload = resolve; qrImg.onerror = resolve; });
+  } catch {}
+  if (qrImg.naturalWidth > 0) ctx.drawImage(qrImg, cardX + 38, cardY + 44, 360, 360);
+  ctx.fillStyle = "#11221d";
+  ctx.font = '700 18px "SF Mono", Menlo, monospace';
+  ctx.fillText("SCAN TO OPEN", cardX + 40, cardY + 448);
+  ctx.fillStyle = "#607168";
+  ctx.font = '500 19px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText("微信 / 相机 扫一扫", cardX + 40, cardY + 483);
+
+  const rx = cardX + 438;
+  ctx.fillStyle = "#607168";
+  ctx.font = '700 18px "SF Mono", Menlo, monospace';
+  ctx.fillText("TOTAL CLICKS", rx, cardY + 88);
+  ctx.fillStyle = "#11221d";
+  ctx.font = '900 108px "Songti SC", "STSong", Georgia, serif';
+  ctx.fillText(String(clicks || 0), rx, cardY + 192);
+  ctx.fillStyle = "#c93d1e";
+  ctx.font = '700 24px "SF Mono", Menlo, monospace';
+  ctx.fillText(`/go/${code}`, rx, cardY + 250);
+  ctx.fillStyle = "#31453c";
+  ctx.font = '600 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText("把每一次点击，记进账本。", rx, cardY + 306);
+  ctx.fillStyle = "#607168";
+  ctx.font = '500 17px "SF Mono", Menlo, monospace';
+  const urlLines = wrapCanvasLines(ctx, url.replace(/^https:\/\//, ""), 292, 4);
+  let urlY = cardY + 352;
+  for (const line of urlLines) {
+    ctx.fillText(line, rx, urlY);
+    urlY += 28;
+  }
+  ctx.fillStyle = "#11221d";
+  ctx.font = '700 22px "SF Mono", Menlo, monospace';
+  ctx.fillText("链迹 LinkTrail", cardX + 40, cardY + 503);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#607168";
+  ctx.font = '600 16px "SF Mono", Menlo, monospace';
+  ctx.fillText("0 台服务器 · 3 层 Serverless", cardX + cardW - 36, cardY + 503);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#8fa59a";
+  ctx.font = '600 17px "SF Mono", Menlo, monospace';
+  ctx.fillText("LINKTRAIL.EDGEONE.RUN", 64, H - 42);
+  ctx.textAlign = "right";
+  ctx.fillText("点击有迹 · 跳转无声", W - 64, H - 42);
+  ctx.textAlign = "left";
+}
+
+async function openQrDialog(code) {
   const url = shareUrlFor(code);
+  const live = state.overview?.links?.find((link) => link.code === code);
+  const owned = state.owned.find((item) => item.code === code);
+  const title = live?.title || owned?.title || code;
+  const clicks = live?.clicks || 0;
   const qr = qrcode(0, "M");
   qr.addData(url);
   qr.make();
-  qrCurrent = { code, url, svg: qr.createSvgTag({ cellSize: 5, margin: 12, scalable: true, alt: { text: `打开短链 ${url}` }, title: { text: "链迹短链二维码" } }) };
+  qrCurrent = {
+    code,
+    url,
+    title,
+    clicks,
+    svg: qr.createSvgTag({ cellSize: 5, margin: 12, scalable: true, alt: { text: `打开短链 ${url}` }, title: { text: "链迹短链二维码" } }),
+    posterReady: false
+  };
   $("#qr-holder").innerHTML = qrCurrent.svg;
   $("#qr-url").textContent = url;
+  const poster = $("#qr-poster");
+  const posterCtx = poster?.getContext("2d");
+  if (poster && posterCtx) {
+    posterCtx.clearRect(0, 0, poster.width, poster.height);
+    posterCtx.fillStyle = "#11221d";
+    posterCtx.fillRect(0, 0, poster.width, poster.height);
+    posterCtx.fillStyle = "rgba(243,239,228,0.45)";
+    posterCtx.font = '600 28px sans-serif';
+    posterCtx.textAlign = "center";
+    posterCtx.fillText("分享海报生成中…", poster.width / 2, poster.height / 2);
+    posterCtx.textAlign = "left";
+  }
   const dialog = $("#qr-dialog");
   if (dialog && typeof dialog.showModal === "function") {
     if (!dialog.open) dialog.showModal();
   } else if (dialog) {
     dialog.setAttribute("open", "");
+  }
+  try {
+    await drawSharePoster(poster, { title, url, clicks, code, qrDataUrl: qr.createDataURL(10, 32) });
+    if (qrCurrent && qrCurrent.code === code) qrCurrent.posterReady = true;
+  } catch (error) {
+    console.error("poster render failed", error);
   }
 }
 
@@ -550,6 +785,22 @@ function closeQrDialog() {
   if (!dialog) return;
   if (typeof dialog.close === "function" && dialog.open) dialog.close();
   else dialog.removeAttribute("open");
+}
+
+function withUtmParams(rawTarget) {
+  const source = $("#utm-source")?.value.trim() || "";
+  const medium = $("#utm-medium")?.value.trim() || "";
+  const campaign = $("#utm-campaign")?.value.trim() || "";
+  if (!source && !medium && !campaign) return rawTarget;
+  try {
+    const url = new URL(rawTarget);
+    if (source) url.searchParams.set("utm_source", source);
+    if (medium) url.searchParams.set("utm_medium", medium);
+    if (campaign) url.searchParams.set("utm_campaign", campaign);
+    return url.href;
+  } catch {
+    return rawTarget;
+  }
 }
 
 function renderOverview(data) {
@@ -618,19 +869,21 @@ function init() {
   $("#link-title").addEventListener("input", () => setFormMessage(""));
   $("#link-code").addEventListener("input", () => setFormMessage(""));
   $("#link-expiry").addEventListener("change", () => setFormMessage(""));
+  for (const id of ["#utm-source", "#utm-medium", "#utm-campaign"]) $(id).addEventListener("input", () => setFormMessage(""));
 
   $("#create-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (state.creating) return;
-    const targetUrl = $("#target-url").value.trim();
+    const rawTarget = $("#target-url").value.trim();
     const title = $("#link-title").value.trim();
     const code = $("#link-code").value.trim();
     const expiry = $("#link-expiry").value;
-    if (!targetUrl) {
+    if (!rawTarget) {
       setFormMessage("请先填入一条 https 链接，或点上面的例子。");
       $("#target-url").focus();
       return;
     }
+    const targetUrl = withUtmParams(rawTarget);
     setFormMessage("");
     setCreating(true);
     try {
@@ -738,6 +991,29 @@ function init() {
     const ok = await copyText(qrCurrent.url);
     showToast(ok ? "公开短链已复制。" : "复制失败，请手动选择复制。");
   });
+  $("#qr-download-png").addEventListener("click", () => {
+    if (!qrCurrent) return;
+    if (!qrCurrent.posterReady) {
+      showToast("分享海报还在生成中，请稍候再试。");
+      return;
+    }
+    const code = qrCurrent.code;
+    $("#qr-poster").toBlob((blob) => {
+      if (!blob) {
+        showToast("海报导出失败，请重试。");
+        return;
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `linktrail-${code}-poster.png`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1200);
+      showToast("分享海报 PNG 已下载。");
+    }, "image/png");
+  });
   $("#qr-download").addEventListener("click", () => {
     if (!qrCurrent) return;
     const blob = new Blob([qrCurrent.svg], { type: "image/svg+xml;charset=utf-8" });
@@ -750,6 +1026,32 @@ function init() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     showToast("二维码 SVG 已下载。");
+  });
+
+  const searchInput = $("#link-search");
+  searchInput.addEventListener("input", () => {
+    state.searchQuery = searchInput.value;
+    if (state.overview) renderLinks(state.overview);
+  });
+  $("#link-search-clear").addEventListener("click", () => {
+    searchInput.value = "";
+    state.searchQuery = "";
+    if (state.overview) renderLinks(state.overview);
+    searchInput.focus();
+  });
+
+  $("#detail-close").addEventListener("click", closeDetailDialog);
+  $("#detail-close-bottom").addEventListener("click", closeDetailDialog);
+  $("#detail-dialog").addEventListener("close", () => { detailCurrentCode = null; });
+  $("#detail-copy").addEventListener("click", async () => {
+    if (!detailCurrentCode) return;
+    const ok = await copyText(shareUrlFor(detailCurrentCode));
+    showToast(ok ? "公开短链已复制。" : "复制失败，请手动选择复制。");
+  });
+  $("#detail-share").addEventListener("click", () => {
+    const code = detailCurrentCode;
+    closeDetailDialog();
+    if (code) openQrDialog(code);
   });
 
   renderOwnedLinks();
