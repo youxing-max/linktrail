@@ -105,4 +105,4 @@ makers deploy -n linktrail --json
 应用不写 Cookie，不保存原始 IP、完整 User-Agent 或来源页查询串；只存点击时间、来源域名、国家/地区代码和粗粒度设备类型。  
 这是个人项目的源码，按现状提供，无 SLA；请自行评估使用与部署风险。
 
-- **Cloudflare Worker 备用永久入口**：https://linktrail.489150306abcdefg.workers.dev/ （`?go=<code>` 或 `/go/<code>`；健康检查 `/__health`）。Worker 用加密绑定 `MAKERS_TOKEN` 在服务端向 Makers API 动态取最新预览签名并 302 到 EdgeOne；不依赖 GitHub Pages/Actions，也不保存预生成的 3 小时签名文件。源码：`backup/cloudflare-worker/worker.mjs`。它是 Cloudflare `workers.dev` 平台入口，不是 EdgeOne 自定义域名；中国大陆网络访问 `workers.dev` 的连通性需按实际网络确认。
+- **Cloudflare Worker 备用永久入口**：https://linktrail.youxing-max.workers.dev/ （`?go=<code>` 或 `/go/<code>`；健康检查 `/__health`）。Worker 用加密绑定 `MAKERS_TOKEN` 在服务端向 Makers API 动态取最新预览签名并 302 到 EdgeOne；不依赖 GitHub Pages/Actions，也不保存预生成的 3 小时签名文件。源码：`backup/cloudflare-worker/worker.mjs`。它是 Cloudflare `workers.dev` 平台入口，不是 EdgeOne 自定义域名；中国大陆网络访问 `workers.dev` 的连通性需按实际网络确认。

@@ -2,9 +2,9 @@
 
 固定地址：
 
-- 应用入口：`https://linktrail.489150306abcdefg.workers.dev/`
-- 短链入口：`https://linktrail.489150306abcdefg.workers.dev/?go=<code>` 或 `/go/<code>`
-- 健康检查：`https://linktrail.489150306abcdefg.workers.dev/__health`
+- 应用入口：`https://linktrail.youxing-max.workers.dev/`
+- 短链入口：`https://linktrail.youxing-max.workers.dev/?go=<code>` 或 `/go/<code>`
+- 健康检查：`https://linktrail.youxing-max.workers.dev/__health`
 
 用途：GitHub Pages / Actions 刷新链路之外的备用永久入口。Worker 每次（缓存 2 小时）调用 Makers API 的 `DescribePagesEncipherToken` 取得最新预览签名并 302 到 EdgeOne，不依赖预先生成的 3 小时签名文件。
 
@@ -12,7 +12,7 @@
 
 1. 在 Cloudflare Workers 创建名为 `linktrail` 的 Worker；
 2. 添加 Secret：`MAKERS_TOKEN`（具备生成 Makers 预览签名权限的 Makers Token，不要写进源码或仓库）；
-3. 上传 `worker.mjs` 作为 ES Module；`workers.dev` 子域名为 `489150306abcdefg`。
+3. 上传 `worker.mjs` 作为 ES Module；`workers.dev` 账号子域名已迁移为 `youxing-max`（账号下其他 Worker 的 workers.dev 地址随之迁移，routes/custom domains 不受影响）。
 
 ## 注意
 
