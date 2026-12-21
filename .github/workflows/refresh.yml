@@ -6,7 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Force a new signed entry"
+        description: "Force a new signed entry on this run"
+        required: false
+        type: boolean
+        default: false
+      once:
+        description: "Only run one refresh pass and exit (for testing)"
         required: false
         type: boolean
         default: false
@@ -26,7 +31,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - name: Checkout gateway
         uses: actions/checkout@v4
@@ -34,19 +39,30 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Refresh signed Makers entry when needed
+      - name: Keep signed entry fresh
         env:
           MAKERS_TOKEN: ${{ secrets.MAKERS_TOKEN }}
           FORCE_REFRESH: ${{ inputs.force || 'false' }}
-        run: node scripts/refresh.mjs
-      - name: Commit refreshed entry
+          RUN_ONCE: ${{ inputs.once == true }}
         run: |
-          if git diff --quiet -- index.html latest.json; then
-            echo "No refresh needed."
-            exit 0
-          fi
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html latest.json
-          git commit -m "chore: refresh EdgeOne preview entry"
-          git push
+          for i in $(seq 1 20); do
+            node scripts/refresh.mjs
+            if ! git diff --quiet -- index.html latest.json; then
+              git add index.html latest.json
+              if ! git diff --cached --quiet; then
+                git commit -m "chore: refresh EdgeOne preview entry"
+                git pull --rebase origin main
+                git push
+              fi
+            fi
+            if [ "${RUN_ONCE:-false}" = "true" ]; then
+              echo "Single pass requested; exiting."
+              break
+            fi
+            if [ "$i" -lt 20 ]; then
+              sleep 900
+            fi
+          done
