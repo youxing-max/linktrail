@@ -228,7 +228,7 @@ test("CST day bucketing and health", async () => {
   await store.setJSON(HEALTH_KEY, { updatedAt: "2026-12-20T00:00:00+08:00" });
   const health = await service.health();
   assert.equal(health.ok, true);
-  assert.equal(health.version, "1.3.0");
+  assert.equal(health.version, "1.4.0");
   assert.equal(health.markerAt, "2026-12-20T00:00:00+08:00");
   assert.equal(health.storage, "edgeone-blob");
 });
@@ -314,4 +314,63 @@ test("legacy links can still be removed by the administrator", async () => {
   assert.equal(result.deleted, true);
   assert.equal(result.deletedClicks, 1);
   assert.equal(await service.resolve("legacy"), null);
+});
+
+test("single-use links are consumed atomically exactly once and retain only the consuming click", async () => {
+  const store = new MemoryStore();
+  let now = Date.parse("2026-12-21T11:30:00+08:00");
+  const service = new LinkTrailService(store, { now: () => now, randomHex: sequenceRandomHex() });
+  const created = await service.createLink({ targetUrl: "https://example.org/secret-handoff", title: "临时资料", code: "burn", expiry: "1d", singleUse: true, isDemo: true });
+  assert.equal(created.singleUse, true);
+  assert.equal(created.usedAt, null);
+  assert.equal((await service.getSnapshot()).links.burn.s, 1);
+  // A collect call for an unconsumed one-time link cannot manufacture clicks.
+  assert.equal(await service.recordClick({ code: "burn", source: "direct", country: "CN", device: "desktop" }), null);
+  const attempts = await Promise.all([service.consumeSingleUseLink("burn"), service.consumeSingleUseLink("burn")]);
+  assert.equal(attempts.filter((result) => result.allowed).length, 1);
+  assert.equal(attempts.filter((result) => !result.allowed).length, 1);
+  const claim = await store.get("claims/burn.json", { type: "json" });
+  assert.equal(claim.code, "burn");
+  assert.equal(typeof claim.claimedAt, "string");
+  assert.equal(await service.resolve("burn"), null);
+  let overview = await service.getOverview();
+  let link = overview.links.find((item) => item.code === "burn");
+  assert.equal(link.singleUse, true);
+  assert.equal(link.usedAt, claim.claimedAt);
+  assert.equal(link.active, false);
+  assert.equal(overview.totals.activeLinks, 0);
+  assert.equal(overview.totals.publicLinks, 0);
+  // The winning edge request is still allowed to append its click event once.
+  const event = await service.recordClick({ code: "burn", source: "https://github.com/a/b", country: "CN", device: "desktop" });
+  assert.ok(event);
+  now += 1000;
+  overview = await service.getOverview();
+  link = overview.links.find((item) => item.code === "burn");
+  assert.equal(link.clicks, 1);
+  assert.equal(overview.totals.totalClicks, 1);
+  assert.equal((await service.consumeSingleUseLink("burn")).allowed, false);
+  assert.equal((await service.consumeSingleUseLink("missing")).allowed, false);
+  await assert.rejects(() => service.updateOwnedLink("burn", created.manageToken, { active: true }), /已经使用/);
+  const deleted = await service.deleteOwnedLink("burn", created.manageToken);
+  assert.equal(deleted.deleted, true);
+  assert.equal(deleted.deletedClicks, 1);
+  assert.equal(await store.get("claims/burn.json"), null);
+});
+
+test("ordinary links ignore single-use consumption and admin can inspect a one-time link", async () => {
+  const store = new MemoryStore();
+  let now = Date.parse("2026-12-21T11:30:00+08:00");
+  const service = new LinkTrailService(store, { now: () => now, randomHex: sequenceRandomHex() });
+  await service.createLink({ targetUrl: "https://example.org/normal", code: "regular", expiry: "30d", isDemo: true });
+  const result = await service.consumeSingleUseLink("regular");
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, "unavailable");
+  assert.equal((await service.resolve("regular")).targetUrl, "https://example.org/normal");
+  assert.equal((await service.getSnapshot()).links.regular.s, 0);
+  const adminOneTime = await service.createLink({ targetUrl: "https://example.org/admin-secret", code: "vipburn", singleUse: true, isDemo: false });
+  assert.equal(adminOneTime.expiresAt, null);
+  assert.equal(adminOneTime.singleUse, true);
+  assert.equal((await service.getSnapshot()).links.vipburn.s, 1);
+  const overview = await service.getOverview();
+  assert.equal(overview.links.find((item) => item.code === "vipburn").singleUse, true);
 });

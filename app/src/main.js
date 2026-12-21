@@ -194,6 +194,8 @@ function rememberOwnedLink(link) {
     targetUrl: link.targetUrl,
     expiry: link.expiry || null,
     active: link.active !== false,
+    singleUse: Boolean(link.singleUse),
+    usedAt: link.usedAt || null,
     createdAt: link.createdAt || new Date().toISOString()
   };
   state.owned = [record, ...state.owned.filter((item) => item.code !== record.code)].slice(0, 80);
@@ -226,11 +228,13 @@ function showResult(link) {
   $("#result-target").textContent = link.targetUrl;
   const meta = $("#result-meta");
   const expiryText = link.expiresAt ? `有效至 ${formatDateTimeCST(link.expiresAt)}` : "永久有效";
-  meta.replaceChildren(
+  const metaItems = [
     el("span", { text: link.isDemo === false ? "管理员链接" : (link.manageToken ? "公开短链 · 可管理" : "公开短链") }),
-    el("span", { text: expiryText }),
-    el("span", { text: "302 · Edge Redirect" })
-  );
+    el("span", { text: expiryText })
+  ];
+  if (link.singleUse) metaItems.push(el("span", { text: "一次性 · 首跳后失效" }));
+  metaItems.push(el("span", { text: "302 · Edge Redirect" }));
+  meta.replaceChildren(...metaItems);
   const open = $("#result-open");
   open.href = syntacticallySafeGoUrl(link.code);
   open.target = "_blank";
@@ -299,6 +303,7 @@ function renderDevices(devices) {
 
 function linkBadge(link) {
   if (!link.isDemo) return "管理员";
+  if (link.singleUse) return link.usedAt ? "一次性 · 已用" : link.active ? "一次性 · 待用" : "一次性 · 已停用";
   if (!link.expiresAt) return "公开 · 永久";
   const date = parseIso(link.expiresAt);
   if (!date) return "公开";
@@ -429,12 +434,13 @@ function renderOwnedLinks() {
   const hasOverview = Boolean(state.overview);
   state.owned.forEach((item) => {
     const live = state.overview?.links?.find((link) => link.code === item.code) || null;
+    const used = Boolean((live?.singleUse && live?.usedAt) || (item.singleUse && item.usedAt));
     const expired = live
       ? Boolean(!live.active && live.expiresAt && Date.parse(live.expiresAt) <= Date.now())
       : Boolean(item.expiresAt && Date.parse(item.expiresAt) <= Date.now());
     const active = live ? Boolean(live.active) : !expired && item.active !== false;
-    const statusText = !hasOverview || !live ? "同步中" : active ? "生效中" : expired ? "已过期" : "已停用";
-    const statusOff = !hasOverview || !live ? true : !active;
+    const statusText = !hasOverview || !live ? "同步中" : used ? "已使用" : active ? "生效中" : expired ? "已过期" : "已停用";
+    const statusOff = !hasOverview || !live ? true : (!active || used);
     const title = live?.title || item.title || item.code;
     const targetUrl = live?.targetUrl || item.targetUrl || "";
     const shortPath = `/go/${item.code}`;
@@ -445,11 +451,12 @@ function renderOwnedLinks() {
       button.addEventListener("click", () => handler(button));
       buttons.push(button);
     };
+    makeButton("数据", "", () => openDetailDialog(item.code));
+    if (!used) {
     makeButton("复制短链", "primary", async () => {
       const ok = await copyText(shareUrlFor(item.code));
       showToast(ok ? `已复制 ${shortPath} 的公开短链` : "复制失败，请手动复制。");
     });
-    makeButton("数据", "", () => openDetailDialog(item.code));
     makeButton("二维码 / 海报", "", () => openQrDialog(item.code));
     makeButton("编辑", "", () => openEditDialog(item.code));
     if (expired) {
@@ -471,6 +478,7 @@ function renderOwnedLinks() {
           else showToast(error.status === 401 || error.status === 403 ? "管理凭据无效，无法操作这条短链。" : `操作失败：${error.message}`);
         }
       });
+    }
     }
     makeButton("删除", "danger", async (button) => {
       if (!window.confirm(`确定删除 ${shortPath}？短链会立即失效，它的点击记录也会从账本移除，无法恢复。`)) return;
@@ -505,7 +513,7 @@ function renderOwnedLinks() {
       el("p", { class: "owned-target", text: targetUrl, title: targetUrl }),
       el("div", { class: "owned-meta" }, [
         el("span", { html: `累计点击 <b>${fmt(live?.clicks || 0)}</b>` }),
-        el("span", { text: `有效期 ${expiry}` })
+        el("span", { text: used ? "一次性短链 · 已使用，不可复用" : live?.singleUse || item.singleUse ? `一次性 · ${expiry}` : `有效期 ${expiry}` })
       ]),
       el("div", { class: "owned-actions" }, buttons)
     ]);
@@ -875,6 +883,7 @@ function init() {
     const title = $("#link-title").value.trim();
     const code = $("#link-code").value.trim();
     const expiry = $("#link-expiry").value;
+    const singleUse = $("#link-single-use").checked;
     if (!rawTarget) {
       setFormMessage("请先填入一条 https 链接，或点上面的例子。");
       $("#target-url").focus();
@@ -884,7 +893,7 @@ function init() {
     setFormMessage("");
     setCreating(true);
     try {
-      const payload = await api("/api/public-links", { method: "POST", body: { targetUrl, title, code, expiry } });
+      const payload = await api("/api/public-links", { method: "POST", body: { targetUrl, title, code, expiry, singleUse } });
       const link = payload.link;
       rememberOwnedLink(link);
       state.highlightCode = link.code;
@@ -963,8 +972,10 @@ function init() {
         liveEntry.expiresAt = updated.expiresAt;
         liveEntry.expiry = updated.expiry;
         liveEntry.active = updated.active;
+        liveEntry.usedAt = updated.usedAt || null;
+        liveEntry.singleUse = Boolean(updated.singleUse);
       }
-      updateOwnedRecord(item.code, { title: updated.title, targetUrl: updated.targetUrl, expiry: updated.expiry, active: updated.active });
+      updateOwnedRecord(item.code, { title: updated.title, targetUrl: updated.targetUrl, expiry: updated.expiry, active: updated.active, singleUse: Boolean(updated.singleUse), usedAt: updated.usedAt || null });
       closeEditDialog();
       renderOwnedLinks();
       if (state.highlightCode === item.code) {

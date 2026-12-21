@@ -19,6 +19,7 @@
 - **我的短链（本机自助管理）**：创建成功只返回一次管理凭据，服务端只保存 SHA-256 哈希；浏览器把握手凭据保存在本机 localStorage。可在「我的短链」中复制、生成二维码、修改目标/标题/有效期、暂停/启用、删除；删除会同时清理该短链的点击事件。
 - **二维码与分享海报**：除二维码 SVG 外，可生成 900×1200 的品牌分享海报（标题、点击次数、短码、固定入口、二维码）并下载 PNG；海报由浏览器 Canvas 实时绘制，不依赖外部图片服务。
 - **UTM 推广参数构造器**：创建短链时可选填 utm_source / utm_medium / utm_campaign，自动安全追加到目标 URL 的查询参数中，方便归因投放效果。
+- **一次性短链（云端原子闸门）**：创建时可勾选一次性使用；`POST /api/consume` 通过 Blob `claims/{code}.json` 的 `onlyIfNew: true` 原子占位，并发请求只有一个能通过 302，其余得到 410（缓存刷新后 404）。首个成功点击仍记账一次；已使用后管理接口拒绝重新启用，仅可删除并清理占位与点击。常见预览爬虫 UA 跳过 consume，不会误消耗名额。
 - **公开短链分享地址**：`https://youxing-max.github.io/linktrail/?go=<短码>`。固定入口拿到最新签名后转到 `linktrail.edgeone.run/go/<短码>`，任何人无需登录即可打开，签名过期由 Actions 自动续期。
 - **管理接口**：管理员通过 Bearer Token 可创建、修改、删除长期链接（`POST` / `PATCH` / `DELETE /api/links`）；公开创建当前最多同时生效 200 条。
 
@@ -42,7 +43,7 @@
 ```bash
 cd app
 npm install
-node --test tests/*.test.mjs   # 12 个用例
+node --test tests/*.test.mjs   # 14 个用例
 npm run build                  # Vite 输出 dist/
 ```
 
@@ -72,6 +73,8 @@ Content-Type: application/json
 
 `DELETE /api/manage-link` + `X-Link-Manage-Token` + body `{ "code": "source" }` 会删除短链与其点击事件。凭据错误返回 403；同一浏览器里「我的短链」面板会自动调用这些接口。
 
+一次性短链由公开固定入口或 Makers 跳转路径调用 `POST /api/consume`（body `{ "code": "short-code" }`）进行首次消费；它是无副作用的原子占位接口，只对 `singleUse: true` 的链接生效，普通链接始终返回 `allowed: false`。
+
 其他接口：`GET /api/overview`、`GET /api/snapshot`、`GET /api/health`、`POST /api/collect`（内部异步记账）。管理员接口需要 `Authorization: Bearer $ADMIN_TOKEN`，支持 `POST` / `PATCH` / `DELETE /api/links`。
 
 ## 部署到 EdgeOne Makers
@@ -83,7 +86,7 @@ makers env set ADMIN_TOKEN "<随机长令牌>"
 makers deploy -n linktrail --json
 ```
 
-当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dp6ejz4y4e40`（v1.3.0），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
+当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，最新生产部署 `dpvxql5r14nl`（v1.4.0，2026-12-21 11:34 CST 上线），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
 
 根目录入口的 Actions Secret 名称为 `MAKERS_TOKEN`（仅存放在加密的 Actions Secrets 中，不写入页面或日志）。脚本超过 45 分钟才续签，签名本身有效 3 小时。GitHub 的定时排期在免费仓库上实测可能被延迟数小时，因此 workflow 每次被排期或推送触发后会驻留约 5 小时（每 15 分钟检查一次，最多 20 轮）；新的排期会自动取消旧驻留任务并接续。另可用 `workflow_dispatch` + `once=true` 做单次手动刷新。
 

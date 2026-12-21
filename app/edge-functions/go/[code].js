@@ -152,10 +152,31 @@ export async function onRequest(context) {
     return page(502, "目标地址不可用", "这条短链保存的目标地址无效，已停止跳转。", origin);
   }
 
+  const device = pickDevice(request);
+  if (entry.s) {
+    // Link preview crawlers should not burn a one-time link before its recipient opens it.
+    if (device !== "bot") {
+      let allowed = false;
+      try {
+        const gate = await fetch(`${origin}/api/consume`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code })
+        });
+        if (gate.ok) {
+          const result = await gate.json().catch(() => null);
+          allowed = Boolean(result?.allowed);
+        }
+      } catch {}
+      if (!allowed) {
+        return page(410, "这条一次性短链已经使用", "它只在第一次成功跳转时有效。需要再发一次，可以在账本里重新生成。", origin);
+      }
+    }
+  }
   const payload = JSON.stringify({
     code,
     source: pickSource(request),
-    device: pickDevice(request),
+    device,
     country: pickCountry(request)
   });
   const logClick = fetch(`${origin}/api/collect`, {

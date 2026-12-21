@@ -13,6 +13,8 @@ function managedLink(link) {
     expiry: link.expiry || null,
     active: link.active !== false,
     isDemo: Boolean(link.isDemo),
+    singleUse: Boolean(link.singleUse),
+    usedAt: link.usedAt || null,
     shortPath: `/go/${link.code}`
   };
 }

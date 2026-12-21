@@ -126,6 +126,11 @@
                   <option value="never">永久有效</option>
                 </select>
               </div>
+              <label class="single-use-toggle" for="link-single-use">
+                <input id="link-single-use" name="singleUse" type="checkbox" />
+                <span class="toggle-mark" aria-hidden="true"></span>
+                <span class="toggle-copy"><strong>一次性使用</strong><small>首次成功跳转后自动失效，适合临时交付或私密资料转交；链接预览爬虫不会消耗它。</small></span>
+              </label>
               <details class="utm-builder">
                 <summary>高级选项 · 自动追加 UTM 推广参数（可选）</summary>
                 <div class="utm-grid">
@@ -146,7 +151,7 @@
               <button class="btn btn-primary btn-wide" id="create-submit" type="submit">
                 <span class="btn-label">生成我的短链</span><span class="btn-arrow" aria-hidden="true">→</span>
               </button>
-              <p class="form-note"><span aria-hidden="true">§</span> 任何公开的 https 网站都可以，你的官网、作品集、文档、仓库或活动页都行；本机、内网、非标准端口与危险协议会被拒绝。公开短链最多同时生效 200 条，到期或过期后自动释放。</p>
+              <p class="form-note"><span aria-hidden="true">§</span> 任何公开的 https 网站都可以，你的官网、作品集、文档、仓库或活动页都行；本机、内网、非标准端口与危险协议会被拒绝。公开短链最多同时生效 200 条，到期或过期后自动释放。一次性短链由云端原子占位，首个成功打开的访客消费后立即失效。</p>
             </form>
 
             <div class="paper-card result-card" id="result-card" aria-live="polite">

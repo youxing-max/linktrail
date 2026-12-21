@@ -1,4 +1,5 @@
 import {
+  CLAIM_PREFIX,
   CLICK_PREFIX,
   CODE_ALPHABET,
   CODE_RE,
@@ -39,7 +40,7 @@ export function lastNDays(nowMs, count = 7) {
 }
 
 export function isLinkActive(link, nowMs) {
-  if (!link || link.active === false) return false;
+  if (!link || link.active === false || link.usedAt) return false;
   if (!link.expiresAt) return true;
   const expires = Date.parse(link.expiresAt);
   return Number.isFinite(expires) && expires > nowMs;
@@ -181,6 +182,8 @@ export class LinkTrailService {
       expiry,
       active: true,
       isDemo,
+      singleUse: Boolean(input.singleUse),
+      usedAt: null,
       manageTokenHash: hashManageToken(manageToken)
     };
 
@@ -221,6 +224,9 @@ export class LinkTrailService {
     }
     if (patch.title !== undefined) next.title = normalizeTitle(patch.title, existing.title || code);
     if (patch.active !== undefined) next.active = Boolean(patch.active);
+    if (patch.active !== undefined && Boolean(patch.active) && existing.singleUse && existing.usedAt) {
+      throw new AppError("SINGLE_USE_SPENT", "一次性短链已经使用，不能重新启用，请新建一条。", 409);
+    }
     next.updatedAt = new Date(this.now()).toISOString();
     await this.store.setJSON(this._linkKey(code), next, { onlyIfNew: false, cacheControl: "no-store" });
     return next;
@@ -250,6 +256,9 @@ export class LinkTrailService {
       changed = true;
     }
     if (!changed) throw new AppError("NO_CHANGES", "请至少修改目标链接、标题、有效期或启用状态中的一项。", 400);
+    if (patch.active !== undefined && Boolean(patch.active) && existing.singleUse && existing.usedAt) {
+      throw new AppError("SINGLE_USE_SPENT", "一次性短链已经使用，不能重新启用，请新建一条。", 409);
+    }
     next.updatedAt = new Date(this.now()).toISOString();
     await this.store.setJSON(this._linkKey(code), next, { onlyIfNew: false, cacheControl: "no-store" });
     return next;
@@ -261,6 +270,7 @@ export class LinkTrailService {
     const existing = await this._getLink(code);
     if (!existing) throw new AppError("LINK_NOT_FOUND", "这条短链不存在，可能已经被删除。", 404);
     await this.store.delete(this._linkKey(code));
+    try { await this.store.delete(`${CLAIM_PREFIX}${code}.json`); } catch {}
     let deletedClicks = 0;
     try {
       const listed = await this.store.list({ prefix: `${CLICK_PREFIX}${code}/`, consistency: "strong" });
@@ -278,12 +288,37 @@ export class LinkTrailService {
     return this.deleteLinkByCode(code);
   }
 
+  async consumeSingleUseLink(rawCode) {
+    const code = validateCode(rawCode);
+    if (!code) return { allowed: false, reason: "unavailable" };
+    const link = await this._getLink(code);
+    const nowMs = this.now();
+    if (!link || !link.singleUse || !isLinkActive(link, nowMs)) return { allowed: false, reason: "unavailable" };
+    const claimKey = `${CLAIM_PREFIX}${code}.json`;
+    const claimedAt = new Date(nowMs).toISOString();
+    try {
+      await this.store.setJSON(claimKey, { version: 1, code, claimedAt }, { onlyIfNew: true, cacheControl: "no-store" });
+    } catch (error) {
+      if (error?.code === "PRECONDITION_FAILED") return { allowed: false, reason: "used" };
+      throw error;
+    }
+    try {
+      await this.store.setJSON(this._linkKey(code), { ...link, usedAt: claimedAt }, { onlyIfNew: false, cacheControl: "no-store" });
+    } catch {
+      // The atomic claim already blocks every later visitor; the link snapshot will be refreshed on TTL.
+    }
+    return { allowed: true, code, claimedAt };
+  }
+
   async recordClick({ code: rawCode, source, country, device }) {
     const code = String(rawCode || "").toLowerCase();
     if (!CODE_RE.test(code)) return null;
     const link = await this._getLink(code);
     const nowMs = this.now();
-    if (!isLinkActive(link, nowMs)) return null;
+    // A consumed single-use link is deliberately allowed to write the one click that consumed it.
+    const armed = Boolean(link && link.active !== false && (!link.expiresAt || Date.parse(link.expiresAt) > nowMs));
+    const allowedClick = link?.singleUse ? (Boolean(link.usedAt) && armed) : isLinkActive(link, nowMs);
+    if (!allowedClick) return null;
 
     const event = {
       version: 1,
@@ -315,7 +350,8 @@ export class LinkTrailService {
       active[link.code] = {
         u: link.targetUrl,
         t: link.title || "",
-        e: link.expiresAt ? Date.parse(link.expiresAt) || 0 : 0
+        e: link.expiresAt ? Date.parse(link.expiresAt) || 0 : 0,
+        s: link.singleUse ? 1 : 0
       };
     }
     return {
@@ -417,6 +453,8 @@ export class LinkTrailService {
           createdAt: link.createdAt,
           expiresAt: link.expiresAt || null,
           isDemo: Boolean(link.isDemo),
+          singleUse: Boolean(link.singleUse),
+          usedAt: link.usedAt || null,
           active: isLinkActive(link, nowMs),
           clicks: stat.clicks,
           clicksToday: stat.clicksToday,

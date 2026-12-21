@@ -11,6 +11,8 @@ function publicLink(link) {
     expiresAt: link.expiresAt,
     expiry: link.expiry || null,
     isDemo: link.isDemo,
+    singleUse: Boolean(link.singleUse),
+    usedAt: link.usedAt || null,
     manageToken: link.manageToken || undefined,
     shortPath: `/go/${link.code}`
   };
@@ -27,6 +29,7 @@ export async function onRequest({ request }) {
       title: body.title,
       code: body.code,
       expiry: body.expiry,
+      singleUse: Boolean(body.singleUse),
       isDemo: true
     });
     console.log(`[linktrail] legacy demo-link endpoint used code=${link.code} expiry=${link.expiry}`);

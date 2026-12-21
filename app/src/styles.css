@@ -901,3 +901,16 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   .qr-preview-grid .qr-holder { width: 140px; height: 140px; }
   .qr-poster { width: 140px; }
 }
+
+/* ---------- One-time link toggle ---------- */
+.single-use-toggle { display: flex; align-items: flex-start; gap: 11px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid rgba(17, 34, 29, 0.24); background: rgba(244, 201, 93, 0.14); cursor: pointer; }
+.single-use-toggle:hover { border-color: var(--ink); background: rgba(244, 201, 93, 0.28); }
+.single-use-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.toggle-mark { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--ink); background: var(--cream); display: grid; place-items: center; }
+.toggle-mark::after { content: ""; width: 9px; height: 5px; border-left: 2px solid var(--paper); border-bottom: 2px solid var(--paper); transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.single-use-toggle input:checked + .toggle-mark { background: var(--ink); }
+.single-use-toggle input:checked + .toggle-mark::after { opacity: 1; }
+.single-use-toggle input:focus-visible + .toggle-mark { outline: 2px solid var(--orange-dark); outline-offset: 3px; }
+.toggle-copy { display: flex; flex-direction: column; gap: 3px; }
+.toggle-copy strong { font-size: 13px; }
+.toggle-copy small { color: var(--muted); font-size: 11px; line-height: 1.65; }

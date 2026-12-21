@@ -11,6 +11,8 @@ function publicLink(link) {
     createdAt: link.createdAt,
     expiresAt: link.expiresAt,
     isDemo: link.isDemo,
+    singleUse: Boolean(link.singleUse),
+    usedAt: link.usedAt || null,
     shortPath: `/go/${link.code}`
   };
 }
@@ -46,6 +48,7 @@ export async function onRequest({ request, env }) {
         targetUrl: body.targetUrl,
         title: body.title,
         code: body.code,
+        singleUse: Boolean(body.singleUse),
         isDemo: false
       }
     );
