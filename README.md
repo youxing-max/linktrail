@@ -83,7 +83,7 @@ makers env set ADMIN_TOKEN "<随机长令牌>"
 makers deploy -n linktrail --json
 ```
 
-当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dpqcygjn194b`（v1.3.0），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
+当前线上版本：项目 `linktrail`（`makers-dgr9wemkrxzm`），Free 套餐，部署 `dp6ejz4y4e40`（v1.3.0），默认预览域名为 `linktrail.edgeone.run`。默认域名在中国大陆按官方规则需要签名预览地址，约 3 小时有效，所以本仓库根目录提供固定入口层。
 
 根目录入口的 Actions Secret 名称为 `MAKERS_TOKEN`（仅存放在加密的 Actions Secrets 中，不写入页面或日志）。脚本超过 45 分钟才续签，签名本身有效 3 小时。GitHub 的定时排期在免费仓库上实测可能被延迟数小时，因此 workflow 每次被排期或推送触发后会驻留约 5 小时（每 15 分钟检查一次，最多 20 轮）；新的排期会自动取消旧驻留任务并接续。另可用 `workflow_dispatch` + `once=true` 做单次手动刷新。
 

@@ -712,16 +712,13 @@ async function drawSharePoster(canvas, { title, url, clicks, code, qrDataUrl }) 
   ctx.font = '600 20px "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText("把每一次点击，记进账本。", rx, cardY + 306);
   ctx.fillStyle = "#607168";
-  ctx.font = '500 17px "SF Mono", Menlo, monospace';
+  ctx.font = '500 15px "SF Mono", Menlo, monospace';
   const urlLines = wrapCanvasLines(ctx, url.replace(/^https:\/\//, ""), 292, 4);
   let urlY = cardY + 352;
   for (const line of urlLines) {
     ctx.fillText(line, rx, urlY);
-    urlY += 28;
+    urlY += 25;
   }
-  ctx.fillStyle = "#11221d";
-  ctx.font = '700 22px "SF Mono", Menlo, monospace';
-  ctx.fillText("链迹 LinkTrail", cardX + 40, cardY + 503);
   ctx.textAlign = "right";
   ctx.fillStyle = "#607168";
   ctx.font = '600 16px "SF Mono", Menlo, monospace';
