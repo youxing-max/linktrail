@@ -1,9 +1,9 @@
 {
   "host": "linktrail.edgeone.run",
-  "signedUrl": "https://linktrail.edgeone.run?eo_token=87d0124daf8085b07cb5615e1b070cf4&eo_time=1798198787",
-  "issuedAt": 1798198787000,
-  "expiresAt": 1798209587000,
-  "generatedAt": "2026-12-25T11:39:47.685Z",
+  "signedUrl": "https://linktrail.edgeone.run?eo_token=5c2a66b7cec455618cc9fcbbb4ef57ac&eo_time=1798201489",
+  "issuedAt": 1798201489000,
+  "expiresAt": 1798212289000,
+  "generatedAt": "2026-12-25T12:24:50.025Z",
   "ttlSeconds": 10800,
   "entryTemplateVersion": 2
 }
